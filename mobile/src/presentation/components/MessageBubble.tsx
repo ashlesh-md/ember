@@ -1,45 +1,82 @@
-import { memo } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { memo, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { ChatMessage } from '@/domain/entities/Conversation';
 
-import { colors, font, radius, spacing, withAlpha } from '../theme/theme';
+import { haptics } from '../feedback/haptics';
+import { Entrance } from '../motion/Entrance';
+import { colors, darken, depth, font, lighten, radius, spacing, withAlpha } from '../theme/theme';
 import { TypingDots } from './TypingDots';
 
 interface Props {
   message: ChatMessage;
   accent: string;
   canRetry: boolean;
+  /** Animate in: only for messages that arrive while the screen is open. */
+  animate: boolean;
   onRetry: (messageId: string) => void;
 }
 
 /**
- * Memoised on the message object. The reducer only replaces the message that
- * changed, so while a reply streams only the last bubble re-renders.
+ * Memoised on the message object. The domain rules only replace the message
+ * that changed, so while a reply streams only the last bubble re-renders.
  */
-export const MessageBubble = memo(function MessageBubble({ message, accent, canRetry, onRetry }: Props) {
+export const MessageBubble = memo(function MessageBubble({ message, accent, canRetry, animate, onRetry }: Props) {
   const isUser = message.role === 'user';
   const { status } = message;
 
+  const retry = () => {
+    haptics.select();
+    onRetry(message.id);
+  };
+
   return (
-    <View style={[styles.row, isUser ? styles.rowUser : styles.rowBot]}>
-      <View
-        style={[
-          styles.bubble,
-          isUser
-            ? [styles.user, { backgroundColor: accent }]
-            : [styles.bot, status === 'error' && { borderColor: withAlpha(colors.danger, 0.6) }],
-        ]}
-      >
-        {status === 'pending' ? (
-          <TypingDots />
-        ) : (
-          <Text style={[styles.text, isUser && styles.userText]} selectable>
+    <Entrance
+      variant={isUser ? 'fromRight' : 'fromLeft'}
+      skip={!animate}
+      style={[styles.row, isUser ? styles.rowUser : styles.rowBot]}
+    >
+      {isUser ? (
+        <View style={[styles.bubble, styles.user, { boxShadow: depth.glow(accent, 22, 0.45) }]}>
+          <LinearGradient
+            colors={[lighten(accent, 0.18), accent, darken(accent, 0.18)]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[StyleSheet.absoluteFill, styles.userFill]}
+          />
+          <Text style={[styles.text, styles.userText]} selectable>
             {message.text}
-            {status === 'streaming' ? <Text style={{ color: accent }}> ▍</Text> : null}
           </Text>
-        )}
-      </View>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.bubble,
+            styles.bot,
+            { borderTopColor: withAlpha(accent, 0.35) },
+            status === 'error' && { borderColor: withAlpha(colors.danger, 0.6) },
+          ]}
+        >
+          {status === 'pending' ? (
+            <TypingDots color={accent} />
+          ) : (
+            <Text style={styles.text} selectable>
+              {message.text}
+              {status === 'streaming' ? <Caret color={accent} /> : null}
+            </Text>
+          )}
+        </View>
+      )}
 
       {status === 'cancelled' ? <Text style={styles.meta}>Stopped</Text> : null}
 
@@ -48,30 +85,57 @@ export const MessageBubble = memo(function MessageBubble({ message, accent, canR
           <Text style={[styles.meta, { color: colors.danger }]}>{message.error?.message ?? 'Failed'}</Text>
           {canRetry && message.error?.retryable !== false ? (
             <Pressable
-              onPress={() => onRetry(message.id)}
+              onPress={retry}
               accessibilityRole="button"
               accessibilityLabel="Retry reply"
               hitSlop={8}
+              style={[styles.retry, { borderColor: withAlpha(accent, 0.5), backgroundColor: withAlpha(accent, 0.12) }]}
             >
-              <Text style={[styles.meta, styles.retry, { color: accent }]}>Retry</Text>
+              <Text style={[styles.retryText, { color: accent }]}>↻ Retry</Text>
             </Pressable>
           ) : null}
         </View>
       ) : null}
-    </View>
+    </Entrance>
   );
 });
 
+/** Blinking block caret at the end of a streaming reply. */
+function Caret({ color }: { color: string }) {
+  const reduceMotion = useReducedMotion();
+  const blink = useSharedValue(1);
+  useEffect(() => {
+    if (reduceMotion) return;
+    blink.value = withRepeat(withTiming(0.2, { duration: 450, easing: Easing.inOut(Easing.quad) }), -1, true);
+    return () => cancelAnimation(blink);
+  }, [reduceMotion, blink]);
+  const style = useAnimatedStyle(() => ({ opacity: blink.value }));
+  return <Animated.Text style={[{ color }, style]}> ▍</Animated.Text>;
+}
+
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, maxWidth: '100%' },
+  row: { paddingHorizontal: spacing.lg, paddingVertical: 5, maxWidth: '100%' },
   rowUser: { alignItems: 'flex-end' },
   rowBot: { alignItems: 'flex-start' },
-  bubble: { maxWidth: '82%', paddingHorizontal: spacing.md + 2, paddingVertical: spacing.sm + 2, borderRadius: radius.lg },
-  user: { borderBottomRightRadius: radius.sm },
-  bot: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: radius.sm },
+  bubble: {
+    maxWidth: '82%',
+    paddingHorizontal: spacing.md + 3,
+    paddingVertical: spacing.sm + 3,
+    borderRadius: radius.lg,
+  },
+  user: { borderBottomRightRadius: 6 },
+  userFill: { borderRadius: radius.lg, borderBottomRightRadius: 6 },
+  bot: {
+    backgroundColor: withAlpha(colors.surface, 0.88),
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderBottomLeftRadius: 6,
+    boxShadow: depth.raised,
+  },
   text: { ...font.body, color: colors.text },
-  userText: { color: '#FFFFFF' },
-  meta: { ...font.caption, color: colors.textFaint, marginTop: 4 },
-  errorRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  retry: { fontWeight: '700' },
+  userText: { color: '#FFFFFF', fontWeight: '500' },
+  meta: { ...font.caption, color: colors.textFaint, marginTop: 6 },
+  errorRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', marginTop: 2 },
+  retry: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, marginTop: 6 },
+  retryText: { ...font.caption, fontWeight: '700' },
 });

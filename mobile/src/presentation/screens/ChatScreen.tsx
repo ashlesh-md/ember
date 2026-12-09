@@ -1,18 +1,23 @@
 import { FlashList } from '@shopify/flash-list';
 import { Stack } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Character } from '@/domain/entities/Character';
 import { ChatMessage } from '@/domain/entities/Conversation';
 
-import { Avatar } from '../components/Avatar';
+import { AuroraBackground } from '../components/AuroraBackground';
 import { Composer } from '../components/Composer';
 import { ConnectionBanner } from '../components/ConnectionBanner';
 import { MessageBubble } from '../components/MessageBubble';
+import { Orb } from '../components/Orb';
+import { haptics } from '../feedback/haptics';
 import { useChatActions, useConversation, useIsReplying } from '../hooks/chat';
 import { useCharacter } from '../hooks/queries';
+import { useReplyHaptics } from '../hooks/useReplyHaptics';
 import { useVoiceReplies } from '../hooks/useVoiceReplies';
+import { Entrance } from '../motion/Entrance';
 import { colors, font, radius, spacing, withAlpha } from '../theme/theme';
 
 export function ChatScreen({ characterId }: { characterId: string }) {
@@ -24,6 +29,10 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   const actions = useChatActions(character);
   const messages = conversation?.messages;
   const { voiceEnabled, toggleVoice } = useVoiceReplies(messages);
+  useReplyHaptics(messages);
+
+  // Only messages created after the screen opened animate in; history appears instantly.
+  const [openedAt] = useState(Date.now);
 
   useEffect(() => {
     actions.start();
@@ -35,12 +44,24 @@ export function ChatScreen({ characterId }: { characterId: string }) {
 
   const renderItem = useCallback(
     ({ item }: { item: ChatMessage }) => (
-      <MessageBubble message={item} accent={accent} canRetry={item.id === lastId} onRetry={retry} />
+      <MessageBubble
+        message={item}
+        accent={accent}
+        canRetry={item.id === lastId}
+        animate={item.createdAt >= openedAt}
+        onRetry={retry}
+      />
     ),
-    [accent, lastId, retry],
+    [accent, lastId, retry, openedAt],
   );
 
+  const onToggleVoice = () => {
+    haptics.select();
+    toggleVoice();
+  };
+
   const confirmClear = () => {
+    haptics.warning();
     if (Platform.OS === 'web') return actions.clear();
     Alert.alert('Start over?', 'This clears the conversation on this device.', [
       { text: 'Cancel', style: 'cancel' },
@@ -51,76 +72,100 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   if (!character) {
     return (
       <View style={styles.center}>
-        {isPending ? (
-          <ActivityIndicator color={colors.primary} />
-        ) : (
-          <Text style={styles.muted}>Character not found.</Text>
-        )}
+        {isPending ? <ActivityIndicator color={colors.text} /> : <Text style={styles.muted}>Character not found.</Text>}
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <Stack.Screen
-        options={{
-          headerTitle: () => (
-            <View style={styles.headerTitle}>
-              <Avatar emoji={character.avatarEmoji} color={accent} size={34} />
-              <View>
-                <Text style={styles.name}>{character.name}</Text>
-                <Text style={[styles.status, busy && { color: accent }]}>{busy ? 'typing…' : 'online'}</Text>
+    <View style={styles.screen}>
+      <AuroraBackground tints={[accent, accent]} intensity={0.75} />
+      <SafeAreaView style={styles.flex} edges={['bottom']}>
+        <Stack.Screen
+          options={{
+            headerStyle: { backgroundColor: colors.bg },
+            headerTitle: () => (
+              <View style={styles.headerTitle}>
+                <Orb emoji={character.avatarEmoji} color={accent} size={34} active={busy} orbit={false} />
+                <View>
+                  <Text style={styles.name}>{character.name}</Text>
+                  <Text style={[styles.status, busy && { color: accent }]}>{busy ? 'typing…' : 'online'}</Text>
+                </View>
               </View>
-            </View>
-          ),
-          headerRight: () => (
-            <View style={styles.headerActions}>
-              <Pressable
-                onPress={toggleVoice}
-                hitSlop={8}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: voiceEnabled }}
-                accessibilityLabel="Read replies aloud"
-                style={[styles.chip, voiceEnabled && { backgroundColor: withAlpha(accent, 0.25), borderColor: accent }]}
-              >
-                <Text style={styles.chipText}>{voiceEnabled ? '🔊' : '🔈'}</Text>
-              </Pressable>
-              <Pressable
-                onPress={confirmClear}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Clear conversation"
-                style={styles.chip}
-              >
-                <Text style={styles.chipText}>↺</Text>
-              </Pressable>
-            </View>
-          ),
-        }}
-      />
-      <ConnectionBanner />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
-      >
-        <FlashList
-          data={messages ?? []}
-          renderItem={renderItem}
-          keyExtractor={(m) => m.id}
-          getItemType={(m) => m.role}
-          maintainVisibleContentPosition={{
-            startRenderingFromBottom: true,
-            autoscrollToBottomThreshold: 0.2,
-            animateAutoScrollToBottom: true,
+            ),
+            headerRight: () => (
+              <View style={styles.headerActions}>
+                <Pressable
+                  onPress={onToggleVoice}
+                  hitSlop={8}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: voiceEnabled }}
+                  accessibilityLabel="Read replies aloud"
+                  style={[styles.chip, voiceEnabled && { backgroundColor: withAlpha(accent, 0.25), borderColor: accent }]}
+                >
+                  <Text style={styles.chipText}>{voiceEnabled ? '🔊' : '🔈'}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={confirmClear}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear conversation"
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>↺</Text>
+                </Pressable>
+              </View>
+            ),
           }}
-          contentContainerStyle={styles.listContent}
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
         />
-        <Composer accent={accent} busy={busy} onSend={actions.send} onStop={actions.cancel} />
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        <ConnectionBanner />
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
+        >
+          <FlashList
+            data={messages ?? []}
+            renderItem={renderItem}
+            keyExtractor={(m) => m.id}
+            getItemType={(m) => m.role}
+            ListHeaderComponent={<Hero character={character} busy={busy} />}
+            maintainVisibleContentPosition={{
+              startRenderingFromBottom: true,
+              autoscrollToBottomThreshold: 0.2,
+              animateAutoScrollToBottom: true,
+            }}
+            contentContainerStyle={styles.listContent}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          />
+          <Composer accent={accent} busy={busy} onSend={actions.send} onStop={actions.cancel} />
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+/** The character, front and centre, at the top of the conversation. */
+function Hero({ character, busy }: { character: Character; busy: boolean }) {
+  const accent = character.accentColor;
+  return (
+    <Entrance variant="deal" style={styles.hero}>
+      <Orb emoji={character.avatarEmoji} color={accent} size={96} active={busy} />
+      <Text style={styles.heroName}>{character.name}</Text>
+      <Text style={styles.heroTagline}>{character.tagline}</Text>
+      <View style={styles.tags}>
+        {character.tags.map((t) => (
+          <Text
+            key={t}
+            style={[styles.tag, { color: accent, borderColor: withAlpha(accent, 0.35), backgroundColor: withAlpha(accent, 0.1) }]}
+          >
+            {t}
+          </Text>
+        ))}
+      </View>
+    </Entrance>
   );
 }
 
@@ -145,4 +190,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   chipText: { fontSize: 16, color: colors.text },
+  hero: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xxl, paddingBottom: spacing.xl, paddingHorizontal: spacing.xl },
+  heroName: { ...font.title, color: colors.text, marginTop: spacing.lg },
+  heroTagline: { ...font.body, color: colors.textMuted, textAlign: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, marginTop: spacing.xs },
+  tag: { ...font.tiny, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 3, overflow: 'hidden' },
 });

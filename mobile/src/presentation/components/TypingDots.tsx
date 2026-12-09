@@ -1,37 +1,45 @@
-import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  SharedValue,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 
-import { colors } from '../theme/theme';
-
-/** Three pulsing dots. Runs on the native driver, so it stays smooth while JS is busy parsing frames. */
-export function TypingDots() {
-  const [values] = useState(() => [0, 1, 2].map(() => new Animated.Value(0.3)));
+/** Three dots riding a wave, on the UI thread so they stay smooth while JS parses frames. */
+export function TypingDots({ color }: { color: string }) {
+  const reduceMotion = useReducedMotion();
+  const t = useSharedValue(0);
 
   useEffect(() => {
-    const loops = values.map((v, i) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(i * 150),
-          Animated.timing(v, { toValue: 1, duration: 350, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.timing(v, { toValue: 0.3, duration: 350, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-          Animated.delay((2 - i) * 150),
-        ]),
-      ),
-    );
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [values]);
+    if (reduceMotion) return;
+    t.value = withRepeat(withTiming(1, { duration: 1100, easing: Easing.linear }), -1);
+    return () => cancelAnimation(t);
+  }, [reduceMotion, t]);
 
   return (
     <View style={styles.row} accessibilityLabel="Typing">
-      {values.map((v, i) => (
-        <Animated.View key={i} style={[styles.dot, { opacity: v, transform: [{ scale: v }] }]} />
+      {[0, 1, 2].map((i) => (
+        <Dot key={i} t={t} phase={i / 3} color={color} />
       ))}
     </View>
   );
 }
 
+function Dot({ t, phase, color }: { t: SharedValue<number>; phase: number; color: string }) {
+  const style = useAnimatedStyle(() => {
+    const wave = Math.max(0, Math.sin((t.value - phase) * Math.PI * 2));
+    return { opacity: 0.35 + wave * 0.65, transform: [{ translateY: -wave * 5 }, { scale: 0.85 + wave * 0.3 }] };
+  });
+  return <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />;
+}
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 5, paddingVertical: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.textMuted },
+  row: { flexDirection: 'row', gap: 5, paddingVertical: 7, paddingHorizontal: 2 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
 });
