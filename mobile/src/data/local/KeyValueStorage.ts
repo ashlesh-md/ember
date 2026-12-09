@@ -1,0 +1,32 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+/** Data-source interface, so repositories can be tested with an in-memory map. */
+export interface KeyValueStorage {
+  getJson<T>(key: string): Promise<T | null>;
+  setJson(key: string, value: unknown): Promise<void>;
+}
+
+/** Versioned keys: bump the version when a stored shape changes incompatibly. */
+export const StorageKeys = {
+  conversations: 'ember.conversations.v2',
+  characters: 'ember.characters.v2',
+} as const;
+
+export class AsyncKeyValueStorage implements KeyValueStorage {
+  async getJson<T>(key: string): Promise<T | null> {
+    try {
+      const raw = await AsyncStorage.getItem(key);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch {
+      return null; // corrupt or unavailable storage must never crash startup
+    }
+  }
+
+  async setJson(key: string, value: unknown): Promise<void> {
+    try {
+      await AsyncStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // best-effort cache
+    }
+  }
+}
