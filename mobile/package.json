@@ -5,6 +5,7 @@
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/flash-list": "~2.3.2",
+    "@tanstack/react-query": "^5.108.7",
     "expo": "~58.1.2",
     "expo-constants": "~58.0.16",
     "expo-haptics": "~58.0.8",
@@ -24,6 +25,8 @@
     "@react-native/jest-preset": "^0.88.2",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "jest": "^30.5.2",
     "jest-expo": "^58.0.16",
     "typescript": "~6.0.3"
@@ -35,13 +38,17 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "eslint src"
   },
   "private": true,
   "jest": {
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
-      "/node_modules/"
+      "/node_modules/",
+      "/src/__tests__/support/"
+    ],
+    "setupFiles": [
+      "./jest.setup.js"
     ]
   }
 }

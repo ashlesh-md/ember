@@ -1,61 +1,45 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ActivityIndicator, View } from 'react-native';
 
-import { hydrateChatStore } from '@/features/chat/chatStore';
-import { chatService } from '@/features/chat/ChatService';
-import { colors } from '@/ui/theme';
+import { AppProviders } from '@/presentation/AppProviders';
+import { useChatHydrated } from '@/presentation/hooks/chat';
+import { useAppLifecycle } from '@/presentation/hooks/useAppLifecycle';
+import { colors } from '@/presentation/theme/theme';
 
-/**
- * App shell: restore persisted state before first paint, and tie the realtime
- * connection to the app lifecycle (no open socket while backgrounded: saves
- * battery and server connections).
- */
+/** Routes are thin: they only compose presentation-layer screens. */
 export default function RootLayout() {
-  const [ready, setReady] = useState(false);
+  return (
+    <AppProviders>
+      <StatusBar style="light" />
+      <RootNavigator />
+    </AppProviders>
+  );
+}
 
-  useEffect(() => {
-    let mounted = true;
-    void hydrateChatStore().then(() => {
-      if (!mounted) return;
-      setReady(true);
-      chatService.start();
-    });
+function RootNavigator() {
+  useAppLifecycle();
+  const hydrated = useChatHydrated();
 
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') chatService.start();
-      else if (state === 'background') chatService.stop();
-    });
-
-    return () => {
-      mounted = false;
-      sub.remove();
-      chatService.stop();
-    };
-  }, []);
+  if (!hydrated) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="light" />
-      {ready ? (
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.bg },
-            headerTintColor: colors.text,
-            headerShadowVisible: false,
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        >
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="chat/[characterId]" options={{ title: '' }} />
-        </Stack>
-      ) : (
-        <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
-      )}
-    </SafeAreaProvider>
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.bg },
+        headerTintColor: colors.text,
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: colors.bg },
+      }}
+    >
+      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="chat/[characterId]" options={{ title: '' }} />
+    </Stack>
   );
 }
