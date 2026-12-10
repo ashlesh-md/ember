@@ -49,7 +49,7 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/src/__tests__/support/"
+      "/__tests__/support/"
     ],
     "setupFiles": [
       "./jest.setup.js"

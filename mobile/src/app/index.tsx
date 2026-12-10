@@ -1,3 +1,3 @@
-import { CharacterListScreen } from '@/presentation/screens/CharacterListScreen';
+import { HomeScreen } from '@/features/home';
 
-export default CharacterListScreen;
+export default HomeScreen;

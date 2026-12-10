@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { ChatScreen } from '@/presentation/screens/ChatScreen';
+import { ChatScreen } from '@/features/chat';
 
 export default function ChatRoute() {
   const { characterId } = useLocalSearchParams<{ characterId: string }>();
