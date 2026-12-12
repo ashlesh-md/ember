@@ -42,6 +42,30 @@ export function useLastMessagePreview(characterId: string): string | undefined {
   });
 }
 
+/**
+ * Characters the user has actually talked to, with when, for "Continue chatting".
+ * The selector returns a string so the home screen only re-renders when the list changes.
+ */
+export function useRecentChats(): { characterId: string; at: number }[] {
+  const { store } = useChatModule();
+  const key = useStore(store, (s) =>
+    Object.values(s.conversations)
+      .filter((c) => c.messages.some((m) => m.role === 'user'))
+      .map((c) => `${c.characterId}\u0000${c.updatedAt}`)
+      .join('\u0001'),
+  );
+  return useMemo(
+    () =>
+      key
+        ? key.split('\u0001').map((entry) => {
+            const [characterId = '', at = '0'] = entry.split('\u0000');
+            return { characterId, at: Number(at) };
+          })
+        : [],
+    [key],
+  );
+}
+
 /** Intent API for the chat screen: thin bindings over the use cases. */
 export function useChatActions(character: ChatPartner | null | undefined) {
   const { useCases } = useChatModule();

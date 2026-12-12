@@ -6,7 +6,7 @@ describe('createAppContainer', () => {
     const app = createAppContainer({
       characterRepository: {
         getAll: async () => [
-          { id: 'nova', name: 'Nova', tagline: '', avatarEmoji: '🚀', accentColor: '#7C5CFF', greeting: 'Hi', tags: [] },
+          { id: 'nova', name: 'Nova', tagline: '', avatarEmoji: '🚀', accentColor: '#7C5CFF', greeting: 'Hi', tags: [], addedAt: 0 },
         ],
       },
       chat: { ids: { next: (p) => `${p}1` }, clock: { now: () => 5 } },

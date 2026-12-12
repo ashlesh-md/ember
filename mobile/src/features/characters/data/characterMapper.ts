@@ -9,6 +9,18 @@ export interface CharacterDto {
   accent_color: string;
   greeting: string;
   tags: string[];
+  /** ISO date, e.g. "2026-12-01". */
+  added_at?: string;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** "2026-12-01" (wire) or epoch ms (our own cache) -> epoch ms; anything else -> 0. */
+function toAddedAt(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  if (typeof value !== 'string' || !ISO_DATE.test(value)) return 0;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return Number.isNaN(ms) ? 0 : ms;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -33,7 +45,10 @@ export function toCharacter(dto: CharacterDto): Character | null {
     avatarEmoji: str(raw.avatar_emoji) ?? '💬',
     accentColor: accent && HEX.test(accent) ? accent : FALLBACK_ACCENT,
     greeting: str(raw.greeting) ?? 'Hi!',
-    tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string' && t.length > 0) : [],
+    tags: Array.isArray(raw.tags)
+      ? [...new Set(raw.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).map((t) => t.trim().toLowerCase()))]
+      : [],
+    addedAt: toAddedAt(raw.added_at),
   };
 }
 

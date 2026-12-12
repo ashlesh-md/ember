@@ -8,5 +8,5 @@ export { ChatScreen } from './presentation/ChatScreen';
 export { ChatModuleProvider } from './presentation/ChatModuleContext';
 export { ConnectionBanner } from './presentation/components/ConnectionBanner';
 export { LiveIndicator } from './presentation/components/LiveIndicator';
-export { useChatHydrated, useLastMessagePreview } from './presentation/hooks/chat';
+export { useChatHydrated, useLastMessagePreview, useRecentChats } from './presentation/hooks/chat';
 export { useChatLifecycle } from './presentation/hooks/useChatLifecycle';
