@@ -1,14 +1,21 @@
 import { FlashList } from '@shopify/flash-list';
+import * as Clipboard from 'expo-clipboard';
 import { Stack } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Character, useCharacter, voicePersonaFor } from '@/features/characters';
-import { ChatMessage } from '../domain/Conversation';
+import { usePreferences, useUpdatePreference } from '@/features/preferences';
+import { ChatMessage, Rating } from '../domain/Conversation';
+import { breakReminderDue, canEdit, canRegenerate } from '../domain/conversationRules';
+import { RatingReason, ReportReason } from '../domain/ports';
 
 import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
+import { BreakReminder } from './components/BreakReminder';
 import { Composer } from './components/Composer';
+import { ReportSheet } from './components/ReportSheet';
+import { Sheet, SheetAction } from './components/Sheet';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { MessageBubble } from './components/MessageBubble';
 import { Orb } from '@/shared/ui/components/Orb';
@@ -19,6 +26,19 @@ import { useReplyHaptics } from './hooks/useReplyHaptics';
 import { useVoice } from './hooks/useVoice';
 import { Entrance } from '@/shared/ui/motion/Entrance';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
+
+/** The time, refreshed once a minute: enough for the break reminder, cheap to render. */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+/** How long a report can be undone before it is sent (UX spec 3.2). */
+const REPORT_UNDO_MS = 5000;
 
 export function ChatScreen({ characterId }: { characterId: string }) {
   // Server state (TanStack Query): works for deep links too, since the query loads on demand.
@@ -42,7 +62,94 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   const accent = character?.accentColor ?? colors.primary;
   const lastId = messages?.[messages.length - 1]?.id;
   const lastReplyId = messages?.findLast((m) => m.role === 'assistant')?.id;
-  const { retry } = actions;
+  // The greeting alone isn't a reply to anything, so it gets no rating.
+  const hasUserTurn = messages?.some((m) => m.role === 'user') ?? false;
+  const { retry, rate, selectVersion, acknowledgeSafety, undoReport: undoReportAction } = actions;
+
+  // ----- message actions (PRD F4) -----
+  const [actionsFor, setActionsFor] = useState<ChatMessage | null>(null);
+  const [reportFor, setReportFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ messageId: string; text: string } | null>(null);
+  const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
+  const reportTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    const timers = reportTimers.current;
+    return () => timers.forEach(clearTimeout); // leaving the screen: unsent reports stay hidden, not sent
+  }, []);
+
+  const closeActions = () => setActionsFor(null);
+  const copy = (m: ChatMessage) => {
+    closeActions();
+    void Clipboard.setStringAsync(m.text);
+    haptics.success();
+  };
+  const regenerate = (m: ChatMessage) => {
+    closeActions();
+    actions.regenerate(m.id);
+  };
+  const startEdit = (m: ChatMessage) => {
+    closeActions();
+    setEditing({ messageId: m.id, text: m.text });
+  };
+  const startReport = (m: ChatMessage) => {
+    closeActions();
+    setReportFor(m.id);
+  };
+
+  const submitReport = (reason: ReportReason, note: string) => {
+    const messageId = reportFor;
+    setReportFor(null);
+    if (!messageId) return;
+    haptics.warning();
+    actions.hideReported(messageId);
+    setUndoable((s) => new Set(s).add(messageId));
+    reportTimers.current.set(
+      messageId,
+      setTimeout(() => {
+        reportTimers.current.delete(messageId);
+        setUndoable((s) => {
+          const next = new Set(s);
+          next.delete(messageId);
+          return next;
+        });
+        void actions.submitReport(messageId, reason, note || undefined);
+      }, REPORT_UNDO_MS),
+    );
+  };
+
+  const undoReport = useCallback(
+    (messageId: string) => {
+      haptics.select();
+      clearTimeout(reportTimers.current.get(messageId));
+      reportTimers.current.delete(messageId);
+      setUndoable((s) => {
+        const next = new Set(s);
+        next.delete(messageId);
+        return next;
+      });
+      undoReportAction(messageId);
+    },
+    [undoReportAction],
+  );
+
+  const onRate = useCallback((id: string, value: Rating, reasons: RatingReason[]) => rate(id, value, reasons), [rate]);
+  const onSend = (text: string) => {
+    if (editing) {
+      actions.edit(editing.messageId, text);
+      setEditing(null);
+    } else {
+      actions.send(text);
+    }
+  };
+
+  // ----- break reminder (PRD FR-1.6) -----
+  const prefs = usePreferences();
+  const updatePreference = useUpdatePreference();
+  const [dismissedRun, setDismissedRun] = useState<number | null>(null);
+  const now = useMinuteClock();
+  const breakRun = prefs.breakReminders ? breakReminderDue(conversation, now) : null;
+  const showBreak = breakRun !== null && breakRun !== dismissedRun && !busy;
 
   const renderItem = useCallback(
     ({ item }: { item: ChatMessage }) => (
@@ -55,9 +162,16 @@ export function ChatScreen({ characterId }: { characterId: string }) {
         speaking={item.id === speakingId}
         showListen={item.id === lastReplyId || item.id === speakingId}
         onSpeak={speakMessage}
+        onActions={setActionsFor}
+        showFeedback={hasUserTurn && item.id === lastReplyId && item.id === lastId}
+        onRate={onRate}
+        onSelectVersion={selectVersion}
+        onAcknowledgeSafety={acknowledgeSafety}
+        canUndoReport={undoable.has(item.id)}
+        onUndoReport={undoReport}
       />
     ),
-    [accent, lastId, lastReplyId, retry, openedAt, speakingId, speakMessage],
+    [accent, lastId, lastReplyId, hasUserTurn, retry, openedAt, speakingId, speakMessage, onRate, selectVersion, acknowledgeSafety, undoable, undoReport],
   );
 
   const onToggleVoice = () => {
@@ -95,7 +209,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                 <View>
                   <Text style={styles.name}>{character.name}</Text>
                   <Text style={[styles.status, (busy || speaking) && { color: accent }]}>
-                    {speaking ? 'speaking…' : busy ? 'typing…' : voiceEnabled ? 'voice on' : 'online'}
+                    {speaking ? 'speaking…' : busy ? 'typing…' : voiceEnabled ? 'AI character · voice on' : 'AI character'}
                   </Text>
                 </View>
               </View>
@@ -138,6 +252,14 @@ export function ChatScreen({ characterId }: { characterId: string }) {
             keyExtractor={(m) => m.id}
             getItemType={(m) => m.role}
             ListHeaderComponent={<Hero character={character} busy={busy} speaking={speaking} />}
+            ListFooterComponent={
+              showBreak ? (
+                <BreakReminder
+                  onDismiss={() => setDismissedRun(breakRun)}
+                  onLessOften={() => updatePreference('breakReminders', false)}
+                />
+              ) : null
+            }
             maintainVisibleContentPosition={{
               startRenderingFromBottom: true,
               autoscrollToBottomThreshold: 0.2,
@@ -148,9 +270,34 @@ export function ChatScreen({ characterId }: { characterId: string }) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           />
-          <Composer accent={accent} busy={busy} onSend={actions.send} onStop={actions.cancel} />
+          <Composer
+            accent={accent}
+            busy={busy}
+            onSend={onSend}
+            onStop={actions.cancel}
+            editing={editing}
+            onCancelEdit={() => setEditing(null)}
+          />
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      <Sheet visible={actionsFor !== null} onClose={closeActions}>
+        {actionsFor ? (
+          <>
+            <SheetAction label="Copy" onPress={() => copy(actionsFor)} />
+            {actionsFor.role === 'user' && canEdit(conversation, actionsFor.id) ? (
+              <SheetAction label="Edit" onPress={() => startEdit(actionsFor)} />
+            ) : null}
+            {actionsFor.role === 'assistant' && canRegenerate(conversation, actionsFor.id) ? (
+              <SheetAction label="Regenerate" hint="Get a different reply" onPress={() => regenerate(actionsFor)} />
+            ) : null}
+            {actionsFor.role === 'assistant' && actionsFor.text ? (
+              <SheetAction label="Report" destructive onPress={() => startReport(actionsFor)} />
+            ) : null}
+          </>
+        ) : null}
+      </Sheet>
+      <ReportSheet visible={reportFor !== null} onClose={() => setReportFor(null)} onSubmit={submitReport} />
     </View>
   );
 }

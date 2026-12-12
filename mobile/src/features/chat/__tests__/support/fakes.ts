@@ -1,6 +1,8 @@
+import { Analytics, AnalyticsEvent } from '@/shared/domain/analytics';
+
 import { ConversationMap } from '../../domain/Conversation';
-import { ConnectionState, ReplyEvent, ReplyRequest } from '../../domain/ReplyEvent';
-import { ChatGateway, ConversationRepository } from '../../domain/ports';
+import { ConnectionState, ReplyEvent, ReplyOptions, ReplyRequest } from '../../domain/ReplyEvent';
+import { ChatGateway, ConversationRepository, FeedbackGateway } from '../../domain/ports';
 
 /** Test doubles for the chat ports. Because every layer depends on interfaces, no mocking library is needed. */
 
@@ -70,4 +72,35 @@ export class InMemoryConversationRepository implements ConversationRepository {
     this.saves++;
   }
   async flush() {}
+}
+
+/** Records ratings and reports instead of sending them. */
+export class FakeFeedbackGateway implements FeedbackGateway {
+  readonly ratings: Parameters<FeedbackGateway['rate']>[0][] = [];
+  readonly reports: Parameters<FeedbackGateway['report']>[0][] = [];
+  fail = false;
+  async rate(input: Parameters<FeedbackGateway['rate']>[0]): Promise<void> {
+    if (this.fail) throw new Error('offline');
+    this.ratings.push(input);
+  }
+  async report(input: Parameters<FeedbackGateway['report']>[0]): Promise<void> {
+    if (this.fail) throw new Error('offline');
+    this.reports.push(input);
+  }
+}
+
+export class RecordingAnalytics implements Analytics {
+  readonly events: AnalyticsEvent[] = [];
+  track(event: AnalyticsEvent): void {
+    this.events.push(event);
+  }
+}
+
+/** The ports most tests don't care about, with recording fakes. */
+export function extraDeps(options: ReplyOptions = { romance: true, country: 'IN', deviceId: 'device-test-1' }) {
+  return {
+    feedback: new FakeFeedbackGateway(),
+    analytics: new RecordingAnalytics(),
+    options: { current: () => options },
+  };
 }

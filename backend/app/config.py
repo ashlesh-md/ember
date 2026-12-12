@@ -37,6 +37,12 @@ class Settings:
     rate_burst: int
     rate_per_s: float
 
+    # Messages one device may send per UTC day, across all its connections.
+    daily_message_cap: int
+
+    # Where ratings and reports are appended (JSON lines) until there's a database.
+    feedback_dir: str
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -50,4 +56,6 @@ def get_settings() -> Settings:
         flush_interval_s=_env_float("FLUSH_INTERVAL_S", 0.04),
         rate_burst=_env_int("RATE_BURST", 5),
         rate_per_s=_env_float("RATE_PER_S", 0.5),
+        daily_message_cap=_env_int("DAILY_MESSAGE_CAP", 500),
+        feedback_dir=os.getenv("FEEDBACK_DIR", "data"),
     )

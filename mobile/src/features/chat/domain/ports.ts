@@ -5,8 +5,8 @@
  */
 import { Unsubscribe } from '@/shared/domain/ports';
 
-import { Conversation, ConversationMap } from './Conversation';
-import { ConnectionState, ReplyEvent, ReplyRequest } from './ReplyEvent';
+import { ChatTurn, Conversation, ConversationMap, Rating } from './Conversation';
+import { ConnectionState, ReplyEvent, ReplyOptions, ReplyRequest } from './ReplyEvent';
 
 export interface ConversationRepository {
   loadAll(): Promise<ConversationMap>;
@@ -35,4 +35,24 @@ export interface ChatStateStore {
   /** Merge restored conversations under any created since launch. */
   restore(conversations: ConversationMap): void;
   setConnection(state: ConnectionState): void;
+}
+
+/** Where per-request options come from (the preferences feature, wired in the app shell). */
+export interface ReplyOptionsProvider {
+  current(): ReplyOptions;
+}
+
+export type ReportReason = 'harmful' | 'sexual' | 'hateful' | 'wrong' | 'other';
+export type RatingReason = 'out_of_character' | 'too_long' | 'didnt_understand' | 'inappropriate' | 'other';
+
+/** Ratings and reports leave the device through this port (PRD FR-1.4, FR-4.4). */
+export interface FeedbackGateway {
+  rate(input: { messageId: string; characterId: string; value: Rating; reasons: readonly RatingReason[] }): Promise<void>;
+  report(input: {
+    messageId: string;
+    characterId: string;
+    reason: ReportReason;
+    note?: string;
+    excerpt: readonly ChatTurn[];
+  }): Promise<void>;
 }

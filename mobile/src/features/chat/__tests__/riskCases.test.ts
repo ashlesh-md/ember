@@ -8,7 +8,7 @@ import { RealtimeClient, SocketLike } from '../data/realtime/RealtimeClient';
 import { capForStorage, MAX_STORED_MESSAGES, sanitiseStoredConversations } from '../data/storedConversations';
 import { createChatModule } from '../module';
 
-import { FakeChatGateway, InMemoryConversationRepository } from './support/fakes';
+import { FakeChatGateway, InMemoryConversationRepository, extraDeps } from './support/fakes';
 
 /**
  * Failure modes from the outside world: a misbehaving server, a flaky
@@ -157,6 +157,7 @@ describe('saved conversations are untrusted input', () => {
 
   it('a storage failure at launch still lets the app start, with no history', async () => {
     const chat = createChatModule({
+      ...extraDeps(),
       gateway: new FakeChatGateway(),
       conversations: {
         loadAll: () => Promise.reject(new Error('disk on fire')),
@@ -204,6 +205,7 @@ describe('users doing things mid-stream', () => {
   function setup() {
     const gateway = new FakeChatGateway();
     const chat = createChatModule({
+      ...extraDeps(),
       gateway,
       conversations: new InMemoryConversationRepository({}),
       ids: sequentialIds(),

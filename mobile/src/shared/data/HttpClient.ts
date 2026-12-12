@@ -8,7 +8,19 @@ export class HttpClient {
     private readonly fetchImpl: typeof fetch = (...args) => fetch(...args),
   ) {}
 
-  async getJson<T>(path: string): Promise<T> {
+  getJson<T>(path: string): Promise<T> {
+    return this.request<T>(path, {});
+  }
+
+  postJson<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  private async request<T>(path: string, init: RequestInit): Promise<T> {
     // One deadline for the whole exchange, body included: a server that sends
     // headers and then stalls must not hang the request forever.
     const controller = new AbortController();
@@ -16,7 +28,7 @@ export class HttpClient {
     try {
       let res: Response;
       try {
-        res = await this.fetchImpl(`${this.baseUrl}${path}`, { signal: controller.signal });
+        res = await this.fetchImpl(`${this.baseUrl}${path}`, { ...init, signal: controller.signal });
       } catch {
         throw new AppError('network', "Can't reach the server. Is the backend running?", true);
       }

@@ -76,7 +76,21 @@ export function HomeScreen() {
                 <Text style={styles.title} accessibilityRole="header">
                   Ember
                 </Text>
-                <LiveIndicator />
+                <View style={styles.headerActions}>
+                  <LiveIndicator />
+                  <Pressable
+                    onPress={() => {
+                      haptics.select();
+                      router.push('/settings');
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Settings"
+                    style={styles.settings}
+                  >
+                    <Text style={styles.settingsIcon}>⚙︎</Text>
+                  </Pressable>
+                </View>
               </View>
               <Text style={styles.subtitle}>Characters that talk back, in real time.</Text>
             </Animated.View>
@@ -113,6 +127,18 @@ const styles = StyleSheet.create({
   list: { padding: spacing.lg, paddingBottom: spacing.xxl * 2 },
   header: { marginBottom: spacing.xl, marginTop: spacing.lg, gap: spacing.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  settings: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  settingsIcon: { fontSize: 18, color: colors.text },
   // No text shadow: inside the 3D-transformed header, iOS draws it as a visible box behind the text.
   title: { ...font.display, color: colors.text },
   subtitle: { ...font.body, color: colors.textMuted },

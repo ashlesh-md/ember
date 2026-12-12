@@ -11,12 +11,15 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { ChatMessage } from '../../domain/Conversation';
+import { ChatMessage, Rating } from '../../domain/Conversation';
+import { RatingReason } from '../../domain/ports';
 
 import { VoiceWave } from '@/shared/ui/components/VoiceWave';
 import { haptics } from '@/shared/ui/haptics';
 import { Entrance } from '@/shared/ui/motion/Entrance';
 import { colors, depth, font, mix, radius, spacing, withAlpha } from '@/shared/ui/theme';
+import { CrisisCard } from './CrisisCard';
+import { RatingButtons, VersionSwitcher } from './ReplyFeedback';
 import { TypingDots } from './TypingDots';
 
 interface Props {
@@ -32,6 +35,16 @@ interface Props {
   showListen: boolean;
   /** Read this reply aloud, or stop it. */
   onSpeak: (message: ChatMessage) => void;
+  /** Open the actions sheet (copy, edit, regenerate, report). */
+  onActions: (message: ChatMessage) => void;
+  /** Show rating and version controls (latest finished reply only). */
+  showFeedback: boolean;
+  onRate: (messageId: string, value: Rating, reasons: RatingReason[]) => void;
+  onSelectVersion: (messageId: string, index: number) => void;
+  onAcknowledgeSafety: (messageId: string) => void;
+  /** A report on this message can still be undone. */
+  canUndoReport: boolean;
+  onUndoReport: (messageId: string) => void;
 }
 
 /**
@@ -47,9 +60,38 @@ export const MessageBubble = memo(function MessageBubble({
   speaking,
   showListen,
   onSpeak,
+  onActions,
+  showFeedback,
+  onRate,
+  onSelectVersion,
+  onAcknowledgeSafety,
+  canUndoReport,
+  onUndoReport,
 }: Props) {
   const isUser = message.role === 'user';
   const { status } = message;
+  const settled = status === 'done' || status === 'cancelled' || status === 'error';
+  const openActions = () => {
+    if (!settled || (!isUser && !message.text)) return;
+    haptics.send();
+    onActions(message);
+  };
+  const a11yActions = settled ? [{ name: 'longpress' as const, label: 'Message actions' }] : undefined;
+
+  if (message.reported) {
+    return (
+      <View style={[styles.row, styles.rowBot]}>
+        <View style={styles.reported}>
+          <Text style={styles.meta}>You reported this message.</Text>
+          {canUndoReport ? (
+            <Pressable onPress={() => onUndoReport(message.id)} hitSlop={8} accessibilityRole="button">
+              <Text style={[styles.meta, { color: accent, fontWeight: '700' }]}>Undo</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   const retry = () => {
     haptics.select();
@@ -69,22 +111,29 @@ export const MessageBubble = memo(function MessageBubble({
       style={[styles.row, isUser ? styles.rowUser : styles.rowBot]}
     >
       {isUser ? (
-        <View style={[styles.bubble, styles.user, { borderColor: withAlpha(accent, 0.55), boxShadow: depth.glow(accent, 22, 0.3) }]}>
+        <Pressable
+          onLongPress={openActions}
+          delayLongPress={350}
+          accessibilityActions={a11yActions}
+          onAccessibilityAction={openActions}
+          accessibilityHint="Long-press for actions"
+          style={[styles.bubble, styles.user, { borderColor: withAlpha(accent, 0.55), boxShadow: depth.glow(accent, 22, 0.3) }]}
+        >
           <LinearGradient
             colors={[mix(accent, colors.surface, 0.45), mix(accent, colors.bg, 0.62)]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          <Text style={[styles.text, styles.userText]} selectable>
-            {message.text}
-          </Text>
-        </View>
+          <Text style={[styles.text, styles.userText]}>{message.text}</Text>
+        </Pressable>
       ) : status === 'error' && !message.text ? null : (
         <Pressable
-          onLongPress={canListen ? listen : undefined}
+          onLongPress={openActions}
           delayLongPress={350}
-          accessibilityHint={canListen ? 'Long-press to hear this reply' : undefined}
+          accessibilityActions={a11yActions}
+          onAccessibilityAction={openActions}
+          accessibilityHint={settled ? 'Long-press for actions' : undefined}
           style={[
             styles.bubble,
             styles.bot,
@@ -95,13 +144,23 @@ export const MessageBubble = memo(function MessageBubble({
           {status === 'pending' ? (
             <TypingDots color={accent} />
           ) : (
-            <Text style={styles.text} selectable>
+            <Text style={styles.text}>
               {message.text}
               {status === 'streaming' ? <Caret color={accent} /> : null}
             </Text>
           )}
         </Pressable>
       )}
+
+      {message.safety ? <CrisisCard notice={message.safety} onAcknowledge={() => onAcknowledgeSafety(message.id)} /> : null}
+
+      {!isUser && status === 'done' && message.versions && message.versions.length > 1 ? (
+        <VersionSwitcher
+          index={message.selectedVersion ?? message.versions.length - 1}
+          count={message.versions.length}
+          onSelect={(i) => onSelectVersion(message.id, i)}
+        />
+      ) : null}
 
       {canListen && (showListen || speaking) ? (
         <Pressable
@@ -114,6 +173,10 @@ export const MessageBubble = memo(function MessageBubble({
           <VoiceWave color={speaking ? accent : colors.textFaint} active={speaking} height={10} />
           <Text style={[styles.listenText, speaking && { color: accent }]}>{speaking ? 'Stop' : 'Listen'}</Text>
         </Pressable>
+      ) : null}
+
+      {showFeedback && canListen ? (
+        <RatingButtons rating={message.rating} accent={accent} onRate={(v, r) => onRate(message.id, v, r)} />
       ) : null}
 
       {status === 'cancelled' ? <Text style={styles.meta}>Stopped</Text> : null}
@@ -187,4 +250,5 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   listenText: { ...font.caption, fontWeight: '600', color: colors.textFaint },
+  reported: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
 });

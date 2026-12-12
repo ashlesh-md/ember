@@ -5,6 +5,7 @@ Responsibilities:
 - run each generation as its own asyncio task so the socket keeps reading
   (cancel and ping work mid-stream)
 - coalesce token deltas into fewer frames (less bridge traffic on the phone)
+- run the safety layer on every message and every reply
 - clean up every in-flight generation when the socket closes
 """
 
@@ -21,9 +22,10 @@ from pydantic import ValidationError
 from ..characters import get_character, system_prompt
 from ..config import Settings
 from ..llm import LLMError, LLMProvider, StreamEnd, TextDelta
+from ..safety import Action, RuleClassifier, decide, helplines_for, safety_block
 from . import protocol
 from .history import InvalidHistory, build_turns
-from .rate_limit import TokenBucket
+from .rate_limit import DeviceLimiter, TokenBucket
 
 log = logging.getLogger(__name__)
 
@@ -37,11 +39,24 @@ class _SocketGone(Exception):
     """The client went away while we were sending: not a server error."""
 
 
+class _ReplyBlocked(Exception):
+    """Output moderation stopped the reply."""
+
+
 class ChatSession:
-    def __init__(self, ws: WebSocket, provider: LLMProvider, settings: Settings) -> None:
+    def __init__(
+        self,
+        ws: WebSocket,
+        provider: LLMProvider,
+        settings: Settings,
+        limiter: DeviceLimiter | None = None,
+        classifier: RuleClassifier | None = None,
+    ) -> None:
         self._ws = ws
         self._provider = provider
         self._settings = settings
+        self._limiter = limiter
+        self._classifier = classifier or RuleClassifier()
         self._bucket = TokenBucket(settings.rate_burst, settings.rate_per_s)
         self._tasks: Dict[str, asyncio.Task] = {}
         self._send_lock = asyncio.Lock()
@@ -121,26 +136,61 @@ class ChatSession:
         if not self._bucket.try_take():
             await self._send(protocol.error("rate_limited", "You're sending messages too fast.", True, rid))
             return
+        if self._limiter and frame.device_id:
+            limited = self._limiter.check(frame.device_id)
+            if limited == "rate_limited":
+                await self._send(protocol.error("rate_limited", "You're sending messages too fast.", True, rid))
+                return
+            if limited == "daily_limit":
+                hours = max(1, round(self._limiter.seconds_until_reset() / 3600))
+                await self._send(protocol.error(
+                    "daily_limit", f"You've reached today's message limit. It resets in about {hours} h.", False, rid,
+                ))
+                return
         try:
             turns = build_turns(frame.messages, self._settings.history_window, self._settings.max_message_chars)
         except InvalidHistory as e:
             await self._send(protocol.error("bad_history", str(e), False, rid))
             return
 
-        system = f"{system_prompt(character)}\n\nYou opened this conversation by saying: {character.greeting!r}"
-        task = asyncio.create_task(self._generate(rid, system, turns))
+        # Input moderation. The rule stage is local and instant, so it runs before
+        # generation; a model stage would run in parallel with it (TRD TR-2).
+        decision = decide(self._classifier.classify(turns[-1].content), "input", frame.romance)
+        if decision.action is Action.BLOCK:
+            log.info("blocked input rid=%s", rid)
+            await self._send(protocol.error("blocked_input", "That message can't be sent in Ember.", False, rid))
+            return
+        if decision.action is Action.CRISIS:
+            log.info("crisis path rid=%s", rid)  # never log the message itself
+            helplines = [h.to_wire() for h in helplines_for(frame.country)]
+            await self._send(protocol.safety(rid, "crisis", helplines))
+
+        system = (
+            f"{system_prompt(character)}\n\nYou opened this conversation by saying: {character.greeting!r}"
+            f"\n\n{safety_block(frame.romance)}"  # last, so persona text can't override it
+        )
+        if decision.steer:
+            system += f"\n\nFor this reply: {decision.steer}"
+        task = asyncio.create_task(self._generate(rid, system, turns, frame.romance))
         self._tasks[rid] = task
         task.add_done_callback(lambda _t, rid=rid: self._tasks.pop(rid, None))
 
-    async def _generate(self, rid: str, system: str, turns) -> None:
+    async def _generate(self, rid: str, system: str, turns, romance: bool = True) -> None:
         seq = 0
         buffer = ""
+        reply = ""
         last_flush = 0.0
         started_at = time.monotonic()
 
         async def flush() -> None:
-            nonlocal seq, buffer, last_flush
+            nonlocal seq, buffer, last_flush, reply
             if buffer:
+                # Output moderation on everything the user would have seen so far
+                # (TRD TR-3): nothing unchecked ever leaves the server.
+                candidate = reply + buffer
+                if decide(self._classifier.classify(candidate), "output", romance).action is Action.BLOCK:
+                    raise _ReplyBlocked()
+                reply = candidate
                 await self._send(protocol.delta(rid, seq, buffer))
                 seq += 1
                 buffer = ""
@@ -172,6 +222,12 @@ class ChatSession:
                 pass
         except _SocketGone:
             log.info("client left mid-reply rid=%s", rid)
+        except _ReplyBlocked:
+            log.info("blocked output rid=%s", rid)
+            try:
+                await self._send(protocol.error("blocked_output", "This reply was removed.", False, rid))
+            except _SocketGone:
+                pass
         except LLMError as e:
             try:
                 await self._send(protocol.error(e.code, str(e), e.retryable, rid))

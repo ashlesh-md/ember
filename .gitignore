@@ -27,3 +27,6 @@ __pycache__/
 # Test coverage output
 mobile/coverage/
 backend/.coverage
+
+# Local feedback store (ratings and reports)
+backend/data/

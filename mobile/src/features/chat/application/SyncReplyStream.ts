@@ -1,3 +1,4 @@
+import { Analytics } from '@/shared/domain/analytics';
 import { Unsubscribe } from '@/shared/domain/ports';
 import { ChatGateway, ChatStateStore } from '../domain/ports';
 import { applyReplyEvent, failInFlight } from '../domain/conversationRules';
@@ -15,6 +16,7 @@ export class SyncReplyStream {
     private readonly state: ChatStateStore,
     private readonly gateway: ChatGateway,
     private readonly pending: PendingReplies,
+    private readonly analytics: Analytics,
   ) {}
 
   start(): void {
@@ -24,6 +26,8 @@ export class SyncReplyStream {
           const characterId = this.pending.characterFor(event.requestId);
           if (!characterId) return; // cancelled locally, or not ours
           this.state.update(characterId, (c) => (c ? applyReplyEvent(c, event) : c));
+          if (event.kind === 'crisis') this.analytics.track({ name: 'safety_crisis_card_shown', characterId });
+          if (event.kind === 'failed') this.analytics.track({ name: 'reply_failed', characterId, code: event.code });
           if (event.kind === 'completed' || event.kind === 'failed') this.pending.remove(event.requestId);
         }),
         this.gateway.onConnectionChange((connection) => {

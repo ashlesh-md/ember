@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useStore } from 'zustand';
 
-import { ChatMessage, ChatPartner } from '../../domain/Conversation';
+import { ChatMessage, ChatPartner, Rating } from '../../domain/Conversation';
+import { RatingReason, ReportReason } from '../../domain/ports';
 import { hasReplyInFlight } from '../../domain/conversationRules';
 
 import { useChatModule } from '../ChatModuleContext';
@@ -52,6 +53,15 @@ export function useChatActions(character: ChatPartner | null | undefined) {
       cancel: () => useCases.cancelReply.execute(id),
       retry: (messageId: string) => useCases.retryReply.execute(id, messageId),
       clear: () => character && useCases.clearConversation.execute(character),
+      regenerate: (messageId: string) => useCases.regenerateReply.execute(id, messageId),
+      selectVersion: (messageId: string, index: number) => useCases.regenerateReply.select(id, messageId, index),
+      edit: (messageId: string, text: string) => useCases.editLastMessage.execute(id, messageId, text),
+      rate: (messageId: string, value: Rating, reasons: RatingReason[]) => useCases.rateReply.execute(id, messageId, value, reasons),
+      hideReported: (messageId: string) => useCases.reportMessage.hide(id, messageId),
+      undoReport: (messageId: string) => useCases.reportMessage.undo(id, messageId),
+      submitReport: (messageId: string, reason: ReportReason, note?: string) =>
+        useCases.reportMessage.submit(id, messageId, reason, note),
+      acknowledgeSafety: (messageId: string) => useCases.acknowledgeSafety.execute(id, messageId),
     };
   }, [character, useCases]);
 }

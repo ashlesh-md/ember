@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
+import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -23,6 +23,9 @@ interface Props {
   busy: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
+  /** Editing the last message (PRD FR-4.3): its text moves into the field. */
+  editing?: { messageId: string; text: string } | null;
+  onCancelEdit?: () => void;
 }
 
 const MAX_LEN = 2000;
@@ -40,8 +43,25 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  * the text. The button fills with the character's colour when there is
  * something to send, and becomes a pulsing stop button while they reply.
  */
-export function Composer({ accent, busy, onSend, onStop }: Props) {
+export function Composer({ accent, busy, onSend, onStop, editing, onCancelEdit }: Props) {
   const [text, setText] = useState('');
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // Starting an edit puts the old text in the field (adjusting state during render, not in an effect).
+  const [seenEdit, setSeenEdit] = useState(editing);
+  if (editing !== seenEdit) {
+    setSeenEdit(editing);
+    if (editing) setText(editing.text);
+  }
+  useEffect(() => {
+    if (editing) input.current?.focus();
+  }, [editing]);
+
+  const cancelEdit = () => {
+    haptics.select();
+    setText('');
+    onCancelEdit?.();
+  };
   const [focused, setFocused] = useState(false);
   const [inputHeight, setInputHeight] = useState(MIN_INPUT);
   const canSend = !busy && text.trim().length > 0;
@@ -108,8 +128,17 @@ export function Composer({ accent, busy, onSend, onStop }: Props) {
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
+      {editing ? (
+        <View style={styles.editing}>
+          <Text style={[styles.editingText, { color: accent }]}>Editing your message</Text>
+          <Pressable onPress={cancelEdit} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel editing">
+            <Text style={styles.editingClose}>✕</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <Animated.View style={[styles.pill, pillStyle, focused && { boxShadow: `0px 0px 22px -6px ${withAlpha(accent, 0.55)}` }]}>
         <TextInput
+          ref={input}
           value={text}
           onChangeText={setText}
           onFocus={() => setFocused(true)}
@@ -186,6 +215,9 @@ export function Composer({ accent, busy, onSend, onStop }: Props) {
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
 const styles = StyleSheet.create({
+  editing: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.sm, paddingBottom: spacing.xs },
+  editingText: { ...font.caption, fontWeight: '700' },
+  editingClose: { ...font.body, color: colors.textMuted },
   wrap: {
     overflow: 'hidden',
     paddingHorizontal: spacing.md,

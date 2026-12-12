@@ -34,7 +34,12 @@ function setup() {
   return { socket, gateway, events, states };
 }
 
-const request = { requestId: 'r1', characterId: 'nova', history: [{ role: 'user' as const, content: 'hi' }] };
+const request = {
+  requestId: 'r1',
+  characterId: 'nova',
+  history: [{ role: 'user' as const, content: 'hi' }],
+  options: { romance: false, country: 'IN', deviceId: 'device-1' },
+};
 
 describe('WebSocketChatGateway', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -46,7 +51,15 @@ describe('WebSocketChatGateway', () => {
     socket.open();
     expect(gateway.requestReply(request)).toBe(true);
     expect(socket.sent).toEqual([
-      { type: 'chat.send', request_id: 'r1', character_id: 'nova', messages: [{ role: 'user', content: 'hi' }] },
+      {
+        type: 'chat.send',
+        request_id: 'r1',
+        character_id: 'nova',
+        messages: [{ role: 'user', content: 'hi' }],
+        romance: false,
+        country: 'IN',
+        device_id: 'device-1',
+      },
     ]);
   });
 

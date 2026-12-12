@@ -3,7 +3,7 @@ import { fixedClock, sequentialIds } from '@/shared/testing/fakes';
 import { ConversationMap } from '../domain/Conversation';
 import { createChatModule } from '../module';
 
-import { FakeChatGateway, InMemoryConversationRepository } from './support/fakes';
+import { FakeChatGateway, InMemoryConversationRepository, extraDeps } from './support/fakes';
 
 /**
  * The chat feature tested through its own composition root, with only the
@@ -13,7 +13,7 @@ import { FakeChatGateway, InMemoryConversationRepository } from './support/fakes
 function setup(saved: ConversationMap = {}) {
   const gateway = new FakeChatGateway();
   const repository = new InMemoryConversationRepository(saved);
-  const chat = createChatModule({ gateway, conversations: repository, ids: sequentialIds(), clock: fixedClock() });
+  const chat = createChatModule({ ...extraDeps(), gateway, conversations: repository, ids: sequentialIds(), clock: fixedClock() });
   const { useCases, store: chatStore } = chat;
   const convo = () => chatStore.getState().conversations.nova;
   const last = () => convo()!.messages[convo()!.messages.length - 1]!;
