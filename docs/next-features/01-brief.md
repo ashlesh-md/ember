@@ -20,7 +20,7 @@
 |---|---|---|---|
 | **Unwinder** (primary) | 18-30, chats in the evening to relax or talk things through | A character that remembers them and feels present; voice | Loneliness or dependence; crisis moments |
 | **Creator** | Likes building characters and stories | Make and tune their own characters, share them | Abusive or infringing personas |
-| **Learner / practiser** | Uses a character as a coach, a language partner or for interview practice | Focused sessions, corrections, progress | Expects factual accuracy |
+| **Learner / practiser** (out of scope: companion-first decision) | Uses a character as a coach, a language partner or for interview practice | Focused sessions, corrections, progress | Expects factual accuracy |
 | **Commuter** | Hands busy, eyes busy | Hands-free voice conversation | Background audio, noisy input |
 
 ## Competitor notes
@@ -49,8 +49,14 @@ The category is under regulatory and press scrutiny over minors and mental healt
 - **Over-engagement design** (guilt-tripping notifications) harms users and invites App Store rejection.
 - **Privacy:** memory and cloud sync hold intimate personal data.
 
+## Decisions
+
+| Date | Decision | Effect |
+|---|---|---|
+| 2026-12-12 | **Ember is a companion app**, not a coaching or learning utility. | The Unwinder is the primary persona. Learner use cases (lessons, corrections, progress tracking) are out of scope. Memory, voice and continuity matter most. Emotional wellbeing safeguards become requirements, not extras. |
+| 2026-12-12 | **Romantic and flirtatious characters are allowed; sexual content is not.** | Adults (18+, already required) can have romantic or flirtatious chats, with built-in or user-made characters. Explicit sexual content stays blocked everywhere. Romance adds wellbeing risks (dependency, possessiveness), so extra safeguards apply. |
+
 ## Open questions
 
-- Is the product companion-first or utility-first (coaching, learning)? This changes what memory and notifications should do.
 - Must the app open to under-18s eventually? If yes, the safety scope grows a lot.
 - Will user-made characters be shareable publicly at launch, or private only?
