@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import random
-from typing import AsyncIterator, List
+import re
+from typing import AsyncIterator, List, Optional
 
+from ..memory.retrieval import CONTINUITY_MARKER
 from ..safety.policy import CRISIS_STEER, FRIENDSHIP_STEER
 from .base import ChatTurn, StreamEnd, StreamEvent, TextDelta
 
@@ -32,6 +34,32 @@ _FRIENDSHIP_REPLY = (
 )
 
 
+_NAME = re.compile(r"^- \(identity\) Their name is (\w+)", re.M)
+_EVENT = re.compile(r"^- \(event\) Their ([\w ]+?) is ", re.M)
+_GAP = re.compile(r"It has been ([\w ]+?) " + CONTINUITY_MARKER)
+_RECALL = re.compile(r"\b(remember|my name|who am i|know about me)\b", re.I)
+
+
+def _memory_reply(system: str, last_user: str) -> Optional[str]:
+    """Use remembered facts the way the real model is asked to (FR-6.2, FR-6.6)."""
+    name = _NAME.search(system)
+    event = _EVENT.search(system)
+    gap = _GAP.search(system)
+    hello = f"Hey {name.group(1)}" if name else "Hey"
+    if gap:
+        if event:
+            return f"{hello}, it's been {gap.group(1)}! How did your {event.group(1)} go?"
+        return f"{hello}, good to see you again after {gap.group(1)}. What's new with you?"
+    if _RECALL.search(last_user) and (name or event):
+        facts = []
+        if name:
+            facts.append(f"you're {name.group(1)}")
+        if event:
+            facts.append(f"you've got your {event.group(1)} coming up")
+        return f"Of course I remember: {' and '.join(facts)}."
+    return None
+
+
 class MockProvider:
     name = "mock"
 
@@ -46,11 +74,13 @@ class MockProvider:
         elif FRIENDSHIP_STEER in system:
             reply = _FRIENDSHIP_REPLY
         else:
-            reply = self._rng.choice(_REPLIES)
-            if last_user:
-                reply = f'"{last_user[:60]}", hmm. {reply}'
+            reply = _memory_reply(system, last_user) or self._fallback(last_user)
         words = reply.split(" ")
         for i, word in enumerate(words):
             await asyncio.sleep(self._delay_s)
             yield TextDelta(word if i == 0 else " " + word)
         yield StreamEnd(stop_reason="end_turn", input_tokens=0, output_tokens=len(words))
+
+    def _fallback(self, last_user: str) -> str:
+        reply = self._rng.choice(_REPLIES)
+        return f'"{last_user[:60]}", hmm. {reply}' if last_user else reply

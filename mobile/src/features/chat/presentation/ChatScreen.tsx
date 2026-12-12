@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import * as Clipboard from 'expo-clipboard';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -226,6 +226,15 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                 >
                   <VoiceWave color={voiceEnabled ? accent : colors.textFaint} active={speaking} />
                   {voiceEnabled ? null : <View style={styles.chipSlash} />}
+                </Pressable>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/memory/[characterId]', params: { characterId } })}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`What ${character.name} remembers`}
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>✦</Text>
                 </Pressable>
                 <Pressable
                   onPress={confirmClear}

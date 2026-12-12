@@ -52,3 +52,20 @@ describe('HttpClient', () => {
     }
   });
 });
+
+describe('HttpClient write methods', () => {
+  it('sends JSON with merged headers and returns nothing for 204', async () => {
+    const seen: { method?: string; headers?: unknown; body?: unknown }[] = [];
+    const client = new HttpClient('http://x', 1000, async (_url, init) => {
+      seen.push({ method: init?.method, headers: init?.headers, body: init?.body });
+      return init?.method === 'DELETE' ? jsonResponse(null, 204) : jsonResponse({ ok: true });
+    });
+    await expect(client.putJson('/a', { a: 1 }, { 'X-Device-Id': 'd' })).resolves.toEqual({ ok: true });
+    await expect(client.patchJson('/a', { b: 2 })).resolves.toEqual({ ok: true });
+    await expect(client.delete('/a', { 'X-Device-Id': 'd' })).resolves.toBeUndefined();
+    await expect(client.getJson('/a', { 'X-Device-Id': 'd' })).resolves.toEqual({ ok: true });
+    expect(seen[0]).toEqual({ method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Device-Id': 'd' }, body: '{"a":1}' });
+    expect(seen[1]!.method).toBe('PATCH');
+    expect(seen[2]).toEqual({ method: 'DELETE', headers: { 'X-Device-Id': 'd' }, body: undefined });
+  });
+});

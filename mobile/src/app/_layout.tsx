@@ -48,6 +48,7 @@ function RootNavigator() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[characterId]" options={{ title: '' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="memory/[characterId]" options={{ title: 'Memory' }} />
     </Stack>
   );
 }
