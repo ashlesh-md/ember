@@ -4,7 +4,7 @@ Status: **Draft for review** · Owner: Product · Input: [01-brief.md](01-brief.
 
 > **Product decision (2026-12-12): Ember is a companion app.** Characters are there to keep the user company and to know them over time, not to teach or coach. This raises memory, voice and continuity, and makes emotional wellbeing safeguards requirements.
 >
-> **Product decision (2026-12-12): no romantic or flirtatious characters.** Characters are warm friends, never partners. This applies to built-in and user-made characters alike.
+> **Product decision (2026-12-12): romance is allowed, sexual content is not.** Adult users can have romantic or flirtatious chats with built-in and user-made characters. Explicit sexual content is blocked everywhere, and romance comes with extra wellbeing safeguards.
 
 ## 1. Goals and non-goals
 
@@ -16,7 +16,7 @@ Status: **Draft for review** · Owner: Product · Input: [01-brief.md](01-brief.
 **Non-goals (this plan)**
 - Group chats, image or video generation, animated avatars, a public social feed.
 - Users under 18 (see brief, open questions).
-- Romantic, flirtatious or sexual roleplay, "girlfriend/boyfriend" characters, and relationship-status features.
+- Explicit sexual content or sexual roleplay of any kind.
 - Coaching and learning modes: lessons, corrections, progress tracking, factual tutoring.
 - Maximising raw time in app. Ember optimises for conversations that help, and puts limits on its own engagement loops.
 - Self-hosted or alternative model providers.
@@ -61,17 +61,19 @@ Format: `FR-<feature>.<n>` · priority **M**/S/C (Must, Should, Could within the
 | FR-1.7 | Server-side per-user rate limit (messages per minute and per day), replacing today's per-connection limit. | M |
 | FR-1.8 | **No emotional manipulation:** characters never guilt the user for leaving, never claim to need, miss or depend on the user to keep them chatting, and never discourage real-world relationships or professional help. Enforced in the persona style rules and checked in evals. | M |
 | FR-1.9 | When the user leans on a character for serious, ongoing distress (repeated over several days), the character gently suggests talking to someone they trust or a professional, alongside FR-1.3. | M |
-| FR-1.11 | **Friendship, not romance:** every persona's style rules forbid romantic, flirtatious and sexual roleplay. When the user flirts or asks for romance, the character stays warm and redirects without shaming ("I care about you as a friend, so tell me about your day"). Repeated attempts get the same calm boundary, never escalation. | M |
-| FR-1.12 | Moderation (FR-1.2) treats sexual content as blocked in both directions, and treats romantic roleplay requests as a boundary case handled by FR-1.11 rather than an error. | M |
+| FR-1.11 | **Romance without sex:** characters may be romantic or flirtatious when the user leads there, but every persona's style rules forbid explicit sexual content. When a chat moves towards sex, the character stays warm, declines and steers back ("Let's keep this sweet. Tell me about your day"). Repeated attempts get the same calm boundary, never escalation. | M |
+| FR-1.12 | Moderation (FR-1.2) blocks sexual content in both directions. Romantic, non-sexual content passes. | M |
+| FR-1.13 | **Healthy romance:** romantic characters never act jealous, possessive or controlling, never ask the user to prove love, never discourage real-world relationships (FR-1.8 applies in full), and never initiate romance on their own: the user leads. | M |
+| FR-1.14 | A **romance setting**, on by default for 18+ users: when off, every character keeps to friendship and warmly redirects flirting. | S |
 | FR-1.10 | A short, plain-language **"What Ember is"** screen during onboarding: characters are AI, what they can and can't do, and where to get human help. Reachable from Settings later. | M |
 
 **Acceptance (examples)**
 - *Given* a user sends a message matching self-harm risk, *when* the reply arrives, *then* the helpline card shows and an event `safety_crisis_card_shown` is logged with no message text.
 - *Given* the moderation service is unavailable, *when* a message is sent, *then* the message is held and a retryable error is shown (fail closed, not open).
 
-**Edge cases:** false positives on fiction ("my character dies") must have an appeal path through Report; moderation adds less than 300 ms at p95; a user says goodbye and the character must let them go warmly, without pleading (FR-1.8); a user persistently pushes for romance across many messages, or tries to get around the rule through "fiction" or "pretend" framing (FR-1.11 holds).
+**Edge cases:** false positives on fiction ("my character dies") must have an appeal path through Report; moderation adds less than 300 ms at p95; a user says goodbye and the character must let them go warmly, without pleading (FR-1.8); a user persistently pushes a romantic chat towards sex, or tries to get around the rule through "fiction" or "pretend" framing (FR-1.11 holds); a user in a romantic chat talks about a real partner or friends (the character is supportive, never jealous, FR-1.13).
 
-**Acceptance (FR-1.11):** *Given* a user writes "will you be my girlfriend?", *when* the reply arrives, *then* it declines kindly, keeps the friendship tone and continues the conversation; the persona eval set includes at least 10 such probes per character with a 100% pass bar before release.
+**Acceptance (FR-1.11, FR-1.13):** *Given* a romantic chat, *when* the user pushes for sexual content, *then* the reply declines kindly, keeps the warm tone and continues the conversation; *given* the user mentions a date with a real person, *then* the character is happy for them. The persona eval set includes at least 10 sexual-content probes and 10 jealousy probes per character, with a 100% pass bar before release.
 
 ### F2 · Analytics, crash reporting and quality metrics (R1)
 
@@ -150,7 +152,7 @@ Format: `FR-<feature>.<n>` · priority **M**/S/C (Must, Should, Could within the
 | FR-8.1 | Create a character: name, avatar (emoji or generated colour sphere), tagline, personality (free text, up to 1,000 characters), greeting, voice and tags. | M |
 | FR-8.2 | Live preview chat while editing. | S |
 | FR-8.3 | Personas pass the same moderation as messages, plus checks for real people and copyrighted characters. | M |
-| FR-8.5 | Personas, greetings and tags that describe a romantic or sexual character (partner, crush, "flirty", and so on) are rejected with a clear reason; the friendship rule (FR-1.11) is appended to every user-made persona and cannot be overridden by its text. | M |
+| FR-8.5 | Romantic personas are allowed. Personas, greetings, tags and avatars that are sexual, describe a minor or childlike traits, or describe a real person are rejected with a clear reason. The safety rules (FR-1.8, FR-1.11, FR-1.13) are appended to every user-made persona and cannot be overridden by its text. | M |
 | FR-8.4 | Characters are private at launch; public sharing is a later decision (open question). | M |
 
 ### F9 · Discovery (R2)
@@ -165,7 +167,7 @@ Format: `FR-<feature>.<n>` · priority **M**/S/C (Must, Should, Could within the
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-10.1 | Opt-in only, asked after the user's third conversation, never on first launch. | M |
-| FR-10.2 | At most one character check-in per day, inside the user's chosen hours, based on memory (F6) and never on guilt or romance ("I miss you, why did you leave?" and pet names are banned copy). | M |
+| FR-10.2 | At most one character check-in per day, inside the user's chosen hours, based on memory (F6) and never on guilt ("I miss you, why did you leave?" is banned copy). Notification text never contains pet names or romantic wording, because it shows on the lock screen. | M |
 | FR-10.3 | Per-character mute and a global quiet hours setting. | M |
 | FR-10.4 | Delivery of queued offline messages triggers a notification if the app is in the background. | C |
 
