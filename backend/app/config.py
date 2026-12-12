@@ -43,6 +43,12 @@ class Settings:
     # Where ratings and reports are appended (JSON lines) until there's a database.
     feedback_dir: str
 
+    # Long-term memory (PRD F6): where it is kept, how long a chat must be quiet
+    # before facts are extracted, and the small model that extracts them.
+    memory_dir: str
+    memory_idle_s: float
+    memory_model: str
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -58,4 +64,7 @@ def get_settings() -> Settings:
         rate_per_s=_env_float("RATE_PER_S", 0.5),
         daily_message_cap=_env_int("DAILY_MESSAGE_CAP", 500),
         feedback_dir=os.getenv("FEEDBACK_DIR", "data"),
+        memory_dir=os.getenv("MEMORY_DIR", "data/memory"),
+        memory_idle_s=_env_float("MEMORY_IDLE_S", 600),
+        memory_model=os.getenv("MEMORY_MODEL", "claude-haiku-5-5"),
     )

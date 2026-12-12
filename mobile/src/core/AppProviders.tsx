@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CharactersModuleProvider } from '@/features/characters';
 import { ChatModuleProvider } from '@/features/chat';
+import { MemoryModuleProvider } from '@/features/memory';
 import { PreferencesModuleProvider } from '@/features/preferences';
 
 import { AppContainer, createAppContainer } from './container';
@@ -24,7 +25,9 @@ export function AppProviders({ children, container }: { children: ReactNode; con
       <CharactersModuleProvider module={app.characters}>
         <ChatModuleProvider module={app.chat}>
           <PreferencesModuleProvider module={app.preferences}>
-            <SafeAreaProvider>{children}</SafeAreaProvider>
+            <MemoryModuleProvider module={app.memory}>
+              <SafeAreaProvider>{children}</SafeAreaProvider>
+            </MemoryModuleProvider>
           </PreferencesModuleProvider>
         </ChatModuleProvider>
       </CharactersModuleProvider>

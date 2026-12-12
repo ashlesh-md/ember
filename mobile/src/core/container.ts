@@ -8,6 +8,7 @@ import { QueryClient } from '@tanstack/react-query';
 import type { CharacterRepository } from '@/features/characters';
 import { CharactersModule, createCharactersAdapters, createCharactersModule } from '@/features/characters/module';
 import { ChatModule, ChatModuleDeps, createChatAdapters, createChatModule } from '@/features/chat/module';
+import { createMemoryAdapters, createMemoryModule, MemoryModule, MemoryModuleDeps } from '@/features/memory/module';
 import {
   createPreferencesAdapters,
   createPreferencesModule,
@@ -27,6 +28,7 @@ export interface AppContainer {
   queryClient: QueryClient;
   characters: CharactersModule;
   chat: ChatModule;
+  memory: MemoryModule;
   preferences: PreferencesModule;
 }
 
@@ -35,6 +37,7 @@ export interface AppOverrides {
   characterRepository?: CharacterRepository;
   chat?: Partial<ChatModuleDeps>;
   preferences?: Partial<PreferencesModuleDeps>;
+  memory?: Partial<MemoryModuleDeps>;
   /** Where analytics events go once the user agrees. PostHog plugs in here (TRD D6). */
   analytics?: Analytics;
   queryClient?: QueryClient;
@@ -72,6 +75,10 @@ export function createAppContainer(overrides: AppOverrides = {}): AppContainer {
     queryClient: overrides.queryClient ?? createQueryClient(),
     characters: createCharactersModule(characterDeps),
     preferences,
+    memory: createMemoryModule({
+      ...createMemoryAdapters({ http, deviceId: () => preferences.current().deviceId }),
+      ...overrides.memory,
+    }),
     chat: createChatModule({
       ...createChatAdapters({ storage, http, wsUrl: WS_URL }),
       options: {

@@ -1,4 +1,4 @@
-export type AppErrorCode = 'network' | 'server' | 'not_found' | 'unknown';
+export type AppErrorCode = 'network' | 'server' | 'not_found' | 'invalid' | 'unknown';
 
 /**
  * The only error type that crosses layer boundaries. Data-layer failures

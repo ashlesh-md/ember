@@ -22,6 +22,7 @@ from pydantic import ValidationError
 from ..characters import get_character, system_prompt
 from ..config import Settings
 from ..llm import LLMError, LLMProvider, StreamEnd, TextDelta
+from ..memory import MemoryService
 from ..safety import Action, RuleClassifier, decide, helplines_for, safety_block
 from . import protocol
 from .history import InvalidHistory, build_turns
@@ -51,12 +52,14 @@ class ChatSession:
         settings: Settings,
         limiter: DeviceLimiter | None = None,
         classifier: RuleClassifier | None = None,
+        memory: MemoryService | None = None,
     ) -> None:
         self._ws = ws
         self._provider = provider
         self._settings = settings
         self._limiter = limiter
         self._classifier = classifier or RuleClassifier()
+        self._memory = memory
         self._bucket = TokenBucket(settings.rate_burst, settings.rate_per_s)
         self._tasks: Dict[str, asyncio.Task] = {}
         self._send_lock = asyncio.Lock()
@@ -167,8 +170,18 @@ class ChatSession:
 
         system = (
             f"{system_prompt(character)}\n\nYou opened this conversation by saying: {character.greeting!r}"
-            f"\n\n{safety_block(frame.romance)}"  # last, so persona text can't override it
+            f"\n\n{safety_block(frame.romance)}"  # after the persona, so persona text can't override it
         )
+        # Memory goes after the stable prefix so that prefix can be cached (TR-31).
+        # Without a device id there is no one to remember.
+        if self._memory and frame.device_id:
+            context = await self._memory.context_for(frame.device_id, character.id, turns[-1].content)
+            if context is not None:  # None: memory is off for this character
+                if context:
+                    system += f"\n\n{context}"
+                # Nothing from a crisis message is kept, even outside the sensitive categories.
+                if decision.action is not Action.CRISIS:
+                    self._memory.note(frame.device_id, character.id, turns[-1].content)
         if decision.steer:
             system += f"\n\nFor this reply: {decision.steer}"
         task = asyncio.create_task(self._generate(rid, system, turns, frame.romance))
