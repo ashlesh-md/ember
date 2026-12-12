@@ -34,6 +34,8 @@ function RootNavigator() {
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.text,
         headerShadowVisible: false,
+        // Just the chevron: otherwise iOS labels it with the previous route's name ("index").
+        headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: colors.bg },
       }}
     >

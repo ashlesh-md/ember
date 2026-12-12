@@ -23,3 +23,7 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+
+# Test coverage output
+mobile/coverage/
+backend/.coverage

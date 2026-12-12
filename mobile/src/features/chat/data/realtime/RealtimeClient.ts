@@ -73,9 +73,14 @@ export class RealtimeClient {
     this.open();
   }
 
-  /** Close for good (e.g. app backgrounded). Call connect() to resume. */
+  /**
+   * Close for good (e.g. app backgrounded). Call connect() to resume.
+   * Queued frames are dropped: the replies they asked for are failed by the
+   * app at this point, so sending them later would only waste generations.
+   */
   disconnect(): void {
     this.shouldRun = false;
+    this.outbox = [];
     this.clearTimers();
     const socket = this.socket;
     this.socket = null;
@@ -120,7 +125,15 @@ export class RealtimeClient {
 
   private open(): void {
     this.setState(this.attempt === 0 ? 'connecting' : 'reconnecting');
-    const socket = this.opts.createSocket(this.opts.url);
+    let socket: SocketLike;
+    try {
+      socket = this.opts.createSocket(this.opts.url);
+    } catch {
+      // e.g. a malformed URL or a platform that refuses the connection outright:
+      // treat it like a dropped connection and back off, never throw to the caller.
+      this.scheduleReconnect();
+      return;
+    }
     this.socket = socket;
 
     socket.onopen = () => {
@@ -149,6 +162,10 @@ export class RealtimeClient {
       this.setState('closed');
       return;
     }
+    this.scheduleReconnect();
+  }
+
+  private scheduleReconnect(): void {
     this.setState('reconnecting');
     const delay = backoffDelay(this.attempt++);
     this.reconnectTimer = setTimeout(() => {
