@@ -7,4 +7,6 @@
 | 03 | UX spec | Not started |
 | 04 | TRD | Not started |
 
-**Release plan in one line:** R1 Trust (safety, analytics, accounts, message actions) → R2 Connection (voice input, memory, conversations, discovery, Hindi and Android) → R3 Growth (character creator, notifications, Ember+).
+**Decision:** Ember is a companion app (2026-12-12).
+
+**Release plan in one line:** R1 Trust (safety, analytics, accounts, message actions) → R2 Connection (memory and continuity, voice input, discovery, Hindi and Android) → R3 Growth (character creator, notifications, multiple conversations, Ember+).
