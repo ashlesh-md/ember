@@ -14,7 +14,7 @@ import { Character, CharacterCard, useCharacters } from '@/features/characters';
 import { ConnectionBanner, LiveIndicator, useLastMessagePreview } from '@/features/chat';
 import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
 import { haptics } from '@/shared/ui/haptics';
-import { colors, font, radius, readableOn, spacing, withAlpha } from '@/shared/ui/theme';
+import { colors, font, radius, readableOn, spacing } from '@/shared/ui/theme';
 
 const AnimatedFlatList = Animated.FlatList<Character>;
 
@@ -113,7 +113,8 @@ const styles = StyleSheet.create({
   list: { padding: spacing.lg, paddingBottom: spacing.xxl * 2 },
   header: { marginBottom: spacing.xl, marginTop: spacing.lg, gap: spacing.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { ...font.display, color: colors.text, textShadowColor: withAlpha(colors.primary, 0.45), textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 24 },
+  // No text shadow: inside the 3D-transformed header, iOS draws it as a visible box behind the text.
+  title: { ...font.display, color: colors.text },
   subtitle: { ...font.body, color: colors.textMuted },
   empty: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl },
   errorText: { ...font.caption, color: colors.textMuted, textAlign: 'center' },

@@ -12,16 +12,42 @@ export interface CharacterDto {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
+export const FALLBACK_ACCENT = '#9B7BFF';
 
-/** DTO -> entity. Defensive: a bad colour or missing tags must not crash the UI. */
-export function toCharacter(dto: CharacterDto): Character {
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+
+/**
+ * DTO -> entity. The wire is untrusted: an entry with no id or name is
+ * dropped (null); bad colours, emoji or tags fall back to safe defaults.
+ */
+export function toCharacter(dto: CharacterDto): Character | null {
+  const raw = dto as unknown as Record<string, unknown>;
+  const id = str(raw.id);
+  const name = str(raw.name);
+  if (!id || !name) return null;
+  const accent = str(raw.accent_color);
   return {
-    id: dto.id,
-    name: dto.name,
-    tagline: dto.tagline ?? '',
-    avatarEmoji: dto.avatar_emoji || '💬',
-    accentColor: HEX.test(dto.accent_color) ? dto.accent_color : '#7C5CFF',
-    greeting: dto.greeting ?? 'Hi!',
-    tags: Array.isArray(dto.tags) ? dto.tags : [],
+    id,
+    name,
+    tagline: str(raw.tagline) ?? '',
+    avatarEmoji: str(raw.avatar_emoji) ?? '💬',
+    accentColor: accent && HEX.test(accent) ? accent : FALLBACK_ACCENT,
+    greeting: str(raw.greeting) ?? 'Hi!',
+    tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string' && t.length > 0) : [],
   };
+}
+
+/** Map a list, dropping invalid entries and duplicate ids. */
+export function toCharacters(dtos: unknown): Character[] {
+  if (!Array.isArray(dtos)) return [];
+  const seen = new Set<string>();
+  const result: Character[] = [];
+  for (const dto of dtos) {
+    const c = typeof dto === 'object' && dto !== null ? toCharacter(dto as CharacterDto) : null;
+    if (c && !seen.has(c.id)) {
+      seen.add(c.id);
+      result.push(c);
+    }
+  }
+  return result;
 }

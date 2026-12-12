@@ -28,6 +28,13 @@ from .rate_limit import TokenBucket
 log = logging.getLogger(__name__)
 
 MAX_CONCURRENT_GENERATIONS = 2
+# A client that keeps sending frames we can't parse is broken or hostile: hang up.
+MAX_BAD_FRAMES = 20
+POLICY_VIOLATION = 1008
+
+
+class _SocketGone(Exception):
+    """The client went away while we were sending: not a server error."""
 
 
 class ChatSession:
@@ -38,16 +45,21 @@ class ChatSession:
         self._bucket = TokenBucket(settings.rate_burst, settings.rate_per_s)
         self._tasks: Dict[str, asyncio.Task] = {}
         self._send_lock = asyncio.Lock()
+        self._bad_frames = 0
+        self._closed = False
 
     async def run(self) -> None:
         await self._ws.accept()
         try:
-            while True:
-                raw = await self._ws.receive_text()
-                await self._handle(raw)
-        except WebSocketDisconnect:
+            while not self._closed:
+                message = await self._ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                await self._handle(message.get("text"))
+        except (WebSocketDisconnect, _SocketGone):
             pass
         finally:
+            self._closed = True
             for task in self._tasks.values():
                 task.cancel()
             if self._tasks:
@@ -56,13 +68,33 @@ class ChatSession:
     async def _send(self, frame: dict) -> None:
         # Several generation tasks may write concurrently; serialise frames.
         async with self._send_lock:
-            await self._ws.send_json(frame)
+            if self._closed:
+                raise _SocketGone()
+            try:
+                await self._ws.send_json(frame)
+            except (WebSocketDisconnect, RuntimeError) as e:
+                self._closed = True
+                raise _SocketGone() from e
 
-    async def _handle(self, raw: str) -> None:
+    async def _reject(self, code: str, message: str) -> None:
+        self._bad_frames += 1
+        await self._send(protocol.error(code, message, retryable=False))
+        if self._bad_frames >= MAX_BAD_FRAMES:
+            log.warning("closing connection after %d bad frames", self._bad_frames)
+            self._closed = True
+            await self._ws.close(code=POLICY_VIOLATION)
+
+    async def _handle(self, raw: str | None) -> None:
+        if raw is None:  # binary frame: the protocol is JSON text only
+            await self._reject("bad_frame", "Only text frames are supported.")
+            return
+        if len(raw) > protocol.MAX_FRAME_CHARS:
+            await self._reject("too_large", "Message too large.")
+            return
         try:
             frame = protocol.client_frame_adapter.validate_json(raw)
         except ValidationError:
-            await self._send(protocol.error("bad_frame", "Malformed message.", retryable=False))
+            await self._reject("bad_frame", "Malformed message.")
             return
 
         if isinstance(frame, protocol.Ping):
@@ -138,8 +170,13 @@ class ChatSession:
                 await self._send(protocol.completed(rid, "cancelled", 0))
             except Exception:
                 pass
+        except _SocketGone:
+            log.info("client left mid-reply rid=%s", rid)
         except LLMError as e:
-            await self._send(protocol.error(e.code, str(e), e.retryable, rid))
+            try:
+                await self._send(protocol.error(e.code, str(e), e.retryable, rid))
+            except _SocketGone:
+                pass
         except Exception:
             log.exception("generation failed rid=%s", rid)
             try:

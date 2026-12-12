@@ -16,6 +16,8 @@ describe('toReplyEvent (wire -> domain)', () => {
   });
 });
 
+const greeting = { id: 'm1', role: 'assistant' as const, text: 'Hi', createdAt: 0, status: 'done' as const };
+
 describe('ConversationRepositoryImpl', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
@@ -25,7 +27,7 @@ describe('ConversationRepositoryImpl', () => {
     const spy = jest.spyOn(storage, 'setJson');
     const repo = new ConversationRepositoryImpl(storage, 500);
 
-    for (let i = 0; i < 25; i++) repo.saveAll({ a: { characterId: 'a', updatedAt: i, messages: [] } });
+    for (let i = 0; i < 25; i++) repo.saveAll({ a: { characterId: 'a', updatedAt: i, messages: [greeting] } });
     expect(spy).not.toHaveBeenCalled();
 
     jest.advanceTimersByTime(500);

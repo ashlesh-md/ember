@@ -3,6 +3,8 @@ import { ConversationRepository } from '../domain/ports';
 
 import { KeyValueStorage, StorageKeys } from '@/shared/data/KeyValueStorage';
 
+import { capForStorage, sanitiseStoredConversations } from './storedConversations';
+
 /**
  * Persists conversations with debounced writes. A streaming reply changes
  * state ~25 times a second; serialising all chats on every frame would waste
@@ -18,7 +20,7 @@ export class ConversationRepositoryImpl implements ConversationRepository {
   ) {}
 
   async loadAll(): Promise<ConversationMap> {
-    return (await this.storage.getJson<ConversationMap>(StorageKeys.conversations)) ?? {};
+    return sanitiseStoredConversations(await this.storage.getJson<unknown>(StorageKeys.conversations));
   }
 
   saveAll(conversations: ConversationMap): void {
@@ -33,6 +35,6 @@ export class ConversationRepositoryImpl implements ConversationRepository {
     this.timer = null;
     const snapshot = this.latest;
     this.latest = null;
-    if (snapshot) await this.storage.setJson(StorageKeys.conversations, snapshot);
+    if (snapshot) await this.storage.setJson(StorageKeys.conversations, capForStorage(snapshot));
   }
 }

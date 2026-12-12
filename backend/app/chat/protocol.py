@@ -1,4 +1,4 @@
-"""WebSocket wire protocol (JSON frames). Mirrored in mobile/src/core/realtime/protocol.ts.
+"""WebSocket wire protocol (JSON frames). Mirrored in mobile/src/features/chat/data/realtime/protocol.ts.
 
 Client -> server
   chat.send    {request_id, character_id, messages: [{role, content}]}
@@ -25,9 +25,15 @@ from pydantic import BaseModel, Field, TypeAdapter
 from typing_extensions import Annotated, Literal
 
 
+# Hard limits on what a client may send. The server truncates to
+# MAX_MESSAGE_CHARS anyway; these stop oversized payloads before any work.
+MAX_FRAME_CHARS = 256 * 1024
+MAX_CONTENT_CHARS = 8_000
+
+
 class WireTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MAX_CONTENT_CHARS)
 
 
 class ChatSend(BaseModel):

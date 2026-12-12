@@ -15,10 +15,11 @@ log = logging.getLogger(__name__)
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, model: str, max_tokens: int) -> None:
+    def __init__(self, model: str, max_tokens: int, client: anthropic.AsyncAnthropic | None = None) -> None:
         # Zero-arg client: picks up ANTHROPIC_API_KEY or an `ant auth login` profile.
         # The SDK already retries 429/5xx/connection errors (max_retries=2).
-        self._client = anthropic.AsyncAnthropic()
+        # `client` is injectable so the error mapping can be tested without the network.
+        self._client = client or anthropic.AsyncAnthropic()
         self._model = model
         self._max_tokens = max_tokens
 
