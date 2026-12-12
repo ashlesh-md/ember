@@ -1,7 +1,8 @@
-import { useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,15 +10,15 @@ import {
   Text,
   TextInput,
   View,
-} from "react-native";
+} from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
-} from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+} from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   Character,
@@ -28,21 +29,16 @@ import {
   searchCharacters,
   tagsByPopularity,
   useCharacters,
-} from "@/features/characters";
-import {
-  ConnectionBanner,
-  LiveIndicator,
-  useLastMessagePreview,
-  useRecentChats,
-} from "@/features/chat";
-import { AuroraBackground } from "@/shared/ui/components/AuroraBackground";
-import { haptics } from "@/shared/ui/haptics";
-import { colors, font, radius, readableOn, spacing } from "@/shared/ui/theme";
+} from '@/features/characters';
+import { ConnectionBanner, LiveIndicator, useLastMessagePreview, useRecentChats } from '@/features/chat';
+import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
+import { haptics } from '@/shared/ui/haptics';
+import { colors, font, radius, readableOn, spacing } from '@/shared/ui/theme';
 
 type Row =
-  | { kind: "section"; key: string; title: string }
-  | { kind: "card"; key: string; character: Character; index: number }
-  | { kind: "empty"; key: string; text: string };
+  | { kind: 'section'; key: string; title: string }
+  | { kind: 'card'; key: string; character: Character; index: number }
+  | { kind: 'empty'; key: string; text: string };
 
 const AnimatedFlatList = Animated.FlatList<Row>;
 
@@ -53,13 +49,9 @@ function buildRows(
   recent: ReturnType<typeof useRecentChats>,
   now: number,
 ): Row[] {
-  const cards = (
-    list: readonly Character[],
-    prefix: string,
-    from: number,
-  ): Row[] =>
+  const cards = (list: readonly Character[], prefix: string, from: number): Row[] =>
     list.map((character, i) => ({
-      kind: "card",
+      kind: 'card',
       key: `${prefix}:${character.id}`,
       character,
       index: from + i,
@@ -68,50 +60,36 @@ function buildRows(
   if (isFiltering(filter)) {
     const found = searchCharacters(characters, filter);
     if (found.length === 0) {
-      const what = filter.text.trim()
-        ? `“${filter.text.trim()}”`
-        : `#${filter.tag}`;
+      const what = filter.text.trim() ? `“${filter.text.trim()}”` : `#${filter.tag}`;
       return [
         {
-          kind: "empty",
-          key: "empty",
+          kind: 'empty',
+          key: 'empty',
           text: `No characters match ${what}. Try another word or tag.`,
         },
       ];
     }
     return [
       {
-        kind: "section",
-        key: "s:results",
-        title:
-          found.length === 1 ? "1 character" : `${found.length} characters`,
+        kind: 'section',
+        key: 's:results',
+        title: found.length === 1 ? '1 character' : `${found.length} characters`,
       },
-      ...cards(found, "r", 0),
+      ...cards(found, 'r', 0),
     ];
   }
 
-  const { continueChatting, newest, others } = homeSections(
-    characters,
-    recent,
-    now,
-  );
+  const { continueChatting, newest, others } = homeSections(characters, recent, now);
   const rows: Row[] = [];
   let index = 0;
   const add = (title: string, list: readonly Character[], prefix: string) => {
     if (list.length === 0) return;
-    rows.push(
-      { kind: "section", key: `s:${prefix}`, title },
-      ...cards(list, prefix, index),
-    );
+    rows.push({ kind: 'section', key: `s:${prefix}`, title }, ...cards(list, prefix, index));
     index += list.length;
   };
-  add("Continue chatting", continueChatting, "continue");
-  add("New", newest, "new");
-  add(
-    continueChatting.length || newest.length ? "More characters" : "Characters",
-    others,
-    "all",
-  );
+  add('Continue chatting', continueChatting, 'continue');
+  add('New', newest, 'new');
+  add(continueChatting.length || newest.length ? 'More characters' : 'Characters', others, 'all');
   return rows;
 }
 
@@ -122,17 +100,10 @@ function buildRows(
  */
 export function HomeScreen() {
   const router = useRouter();
-  const {
-    data: characters = [],
-    isPending,
-    isError,
-    error,
-    isRefetching,
-    refetch,
-  } = useCharacters();
+  const { data: characters = [], isPending, isError, error, isRefetching, refetch } = useCharacters();
   const recent = useRecentChats();
   const [filter, setFilter] = useState<DiscoveryFilter>({
-    text: "",
+    text: '',
     tag: null,
   });
   // "New" is judged against when the screen opened; it doesn't need to tick.
@@ -140,17 +111,16 @@ export function HomeScreen() {
   const scrollY = useSharedValue(0);
 
   const tags = useMemo(() => tagsByPopularity(characters), [characters]);
-  const rows = useMemo(
-    () => buildRows(characters, filter, recent, now),
-    [characters, filter, recent, now],
-  );
+  const rows = useMemo(() => buildRows(characters, filter, recent, now), [characters, filter, recent, now]);
 
   const openChat = useCallback(
-    (id: string) =>
+    (id: string) => {
+      Keyboard.dismiss();
       router.push({
-        pathname: "/chat/[characterId]",
+        pathname: '/chat/[characterId]',
         params: { characterId: id },
-      }),
+      });
+    },
     [router],
   );
 
@@ -158,37 +128,25 @@ export function HomeScreen() {
     scrollY.value = e.contentOffset.y;
   });
 
-  // The big title recedes into the distance as you scroll, instead of just sliding away.
+  // The big title recedes into the distance as you scroll up. Pulling down (to refresh) leaves it
+  // alone, so it stays with the content instead of sliding over the search field.
   const titleStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [0, 90], [1, 0], Extrapolation.CLAMP),
     transform: [
       { perspective: 800 },
       {
-        translateY: interpolate(
-          scrollY.value,
-          [-100, 0, 120],
-          [30, 0, -30],
-          Extrapolation.CLAMP,
-        ),
+        translateY: interpolate(scrollY.value, [0, 120], [0, -30], Extrapolation.CLAMP),
       },
       {
         rotateX: `${interpolate(scrollY.value, [0, 120], [0, 35], Extrapolation.CLAMP)}deg`,
       },
       {
-        scale: interpolate(
-          scrollY.value,
-          [-100, 0, 120],
-          [1.08, 1, 0.9],
-          Extrapolation.CLAMP,
-        ),
+        scale: interpolate(scrollY.value, [0, 120], [1, 0.9], Extrapolation.CLAMP),
       },
     ],
   }));
 
-  const tints = useMemo(
-    () => characters.slice(0, 3).map((c) => c.accentColor),
-    [characters],
-  );
+  const tints = useMemo(() => characters.slice(0, 3).map((c) => c.accentColor), [characters]);
 
   const refresh = () => {
     haptics.select();
@@ -198,95 +156,77 @@ export function HomeScreen() {
   return (
     <View style={styles.screen}>
       <AuroraBackground tints={tints.length ? tints : [colors.primary]} />
-      <SafeAreaView style={styles.flex} edges={["top"]}>
-        <ConnectionBanner />
-        <AnimatedFlatList
-          data={characters.length ? rows : []}
-          keyExtractor={(row) => row.key}
-          renderItem={({ item }) =>
-            item.kind === "card" ? (
-              <CharacterRow
-                character={item.character}
-                index={item.index}
-                onPress={openChat}
-              />
-            ) : item.kind === "section" ? (
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {item.title}
-              </Text>
-            ) : (
-              <Text style={styles.noMatch} accessibilityLiveRegion="polite">
-                {item.text}
-              </Text>
-            )
-          }
-          contentContainerStyle={styles.list}
-          ItemSeparatorComponent={Separator}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refresh}
-              tintColor={colors.text}
-            />
-          }
-          ListHeaderComponent={
-            <View>
-              <Animated.View style={[styles.header, titleStyle]}>
-                <View style={styles.titleRow}>
-                  <Text style={styles.title} accessibilityRole="header">
-                    Ember
-                  </Text>
-                  <View style={styles.headerActions}>
-                    <LiveIndicator />
-                    <Pressable
-                      onPress={() => {
-                        haptics.select();
-                        router.push("/settings");
-                      }}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Settings"
-                      style={styles.settings}
-                    >
-                      <Text style={styles.settingsIcon}>⚙︎</Text>
-                    </Pressable>
-                  </View>
-                </View>
-                <Text style={styles.subtitle}>
-                  Characters that talk back, in real time.
+      {/* Tapping anywhere outside the search field puts the keyboard away. */}
+      <Pressable style={styles.flex} onPress={Keyboard.dismiss} accessible={false}>
+        <SafeAreaView style={styles.flex} edges={['top']}>
+          <ConnectionBanner />
+          <AnimatedFlatList
+            data={characters.length ? rows : []}
+            keyExtractor={(row) => row.key}
+            renderItem={({ item }) =>
+              item.kind === 'card' ? (
+                <CharacterRow character={item.character} index={item.index} onPress={openChat} />
+              ) : item.kind === 'section' ? (
+                <Text style={styles.sectionTitle} accessibilityRole="header">
+                  {item.title}
                 </Text>
-              </Animated.View>
-              {characters.length > 0 ? (
-                <Discovery tags={tags} filter={filter} onChange={setFilter} />
-              ) : null}
-            </View>
-          }
-          ListEmptyComponent={
-            isError ? (
-              <View style={styles.empty}>
-                <Text style={styles.errorText}>{error.message}</Text>
-                <Pressable
-                  onPress={refresh}
-                  style={styles.retry}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.retryText}>Try again</Text>
-                </Pressable>
+              ) : (
+                <Text style={styles.noMatch} accessibilityLiveRegion="polite">
+                  {item.text}
+                </Text>
+              )
+            }
+            contentContainerStyle={styles.list}
+            ItemSeparatorComponent={Separator}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator={false}
+            refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refresh} tintColor={colors.text} />}
+            ListHeaderComponent={
+              <View>
+                <Animated.View style={[styles.header, titleStyle]}>
+                  <View style={styles.titleRow}>
+                    <Text style={styles.title} accessibilityRole="header">
+                      Ember
+                    </Text>
+                    <View style={styles.headerActions}>
+                      <LiveIndicator />
+                      <Pressable
+                        onPress={() => {
+                          haptics.select();
+                          router.push('/settings');
+                        }}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Settings"
+                        style={styles.settings}
+                      >
+                        <Text style={styles.settingsIcon}>⚙︎</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                  <Text style={styles.subtitle}>Characters that talk back, in real time.</Text>
+                </Animated.View>
+                {characters.length > 0 ? <Discovery tags={tags} filter={filter} onChange={setFilter} /> : null}
               </View>
-            ) : isPending ? (
-              <ActivityIndicator
-                style={{ marginTop: spacing.xxl }}
-                color={colors.text}
-              />
-            ) : undefined
-          }
-        />
-      </SafeAreaView>
+            }
+            ListEmptyComponent={
+              isError ? (
+                <View style={styles.empty}>
+                  <Text style={styles.errorText}>{error.message}</Text>
+                  <Pressable onPress={refresh} style={styles.retry} accessibilityRole="button">
+                    <Text style={styles.retryText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : isPending ? (
+                <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.text} />
+              ) : undefined
+            }
+          />
+        </SafeAreaView>
+      </Pressable>
     </View>
   );
 }
@@ -303,16 +243,13 @@ function Discovery({
 }) {
   const pick = (tag: string | null) => {
     haptics.select();
+    Keyboard.dismiss();
     onChange({ ...filter, tag: filter.tag === tag ? null : tag });
   };
   return (
     <View style={styles.discovery}>
       <View style={styles.search}>
-        <Text
-          style={styles.searchIcon}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        >
+        <Text style={styles.searchIcon} accessibilityElementsHidden importantForAccessibility="no">
           ⌕
         </Text>
         <TextInput
@@ -330,7 +267,7 @@ function Discovery({
         />
         {filter.text ? (
           <Pressable
-            onPress={() => onChange({ ...filter, text: "" })}
+            onPress={() => onChange({ ...filter, text: '' })}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Clear search"
@@ -345,56 +282,31 @@ function Discovery({
         contentContainerStyle={styles.chips}
         keyboardShouldPersistTaps="handled"
       >
-        <Chip
-          label="All"
-          selected={filter.tag === null}
-          onPress={() => pick(null)}
-        />
+        <Chip label="All" selected={filter.tag === null} onPress={() => pick(null)} />
         {tags.map((tag) => (
-          <Chip
-            key={tag}
-            label={`#${tag}`}
-            selected={filter.tag === tag}
-            onPress={() => pick(tag)}
-          />
+          <Chip key={tag} label={`#${tag}`} selected={filter.tag === tag} onPress={() => pick(tag)} />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-function Chip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
+function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={
-        label === "All" ? "All characters" : `Filter by ${label.slice(1)}`
-      }
+      accessibilityLabel={label === 'All' ? 'All characters' : `Filter by ${label.slice(1)}`}
       style={[styles.chip, selected && styles.chipSelected]}
     >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-        {label}
-      </Text>
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </Pressable>
   );
 }
 
 /** Subscribes to just this row's preview string, so one chat updating doesn't re-render every card. */
-function CharacterRow(props: {
-  character: Character;
-  index: number;
-  onPress: (id: string) => void;
-}) {
+function CharacterRow(props: { character: Character; index: number; onPress: (id: string) => void }) {
   const preview = useLastMessagePreview(props.character.id);
   return <CharacterCard {...props} preview={preview} />;
 }
@@ -407,21 +319,21 @@ const styles = StyleSheet.create({
   list: { padding: spacing.lg, paddingBottom: spacing.xxl * 2 },
   header: { marginBottom: spacing.xl, marginTop: spacing.lg, gap: spacing.xs },
   titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
   },
   settings: {
     width: 36,
     height: 36,
     borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -430,11 +342,11 @@ const styles = StyleSheet.create({
   // No text shadow: inside the 3D-transformed header, iOS draws it as a visible box behind the text.
   title: { ...font.display, color: colors.text },
   subtitle: { ...font.body, color: colors.textMuted },
-  empty: { alignItems: "center", gap: spacing.md, marginTop: spacing.xxl },
+  empty: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl },
   discovery: { gap: spacing.md, marginBottom: spacing.lg },
   search: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
@@ -459,26 +371,26 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
   },
   chipSelected: { backgroundColor: colors.text, borderColor: colors.text },
-  chipText: { ...font.caption, color: colors.textMuted, fontWeight: "600" },
+  chipText: { ...font.caption, color: colors.textMuted, fontWeight: '600' },
   chipTextSelected: { color: colors.bg },
   sectionTitle: {
     ...font.tiny,
     color: colors.textFaint,
-    textTransform: "uppercase",
+    textTransform: 'uppercase',
     marginTop: spacing.sm,
   },
   noMatch: {
     ...font.body,
     color: colors.textMuted,
-    textAlign: "center",
+    textAlign: 'center',
     marginTop: spacing.xl,
   },
-  errorText: { ...font.caption, color: colors.textMuted, textAlign: "center" },
+  errorText: { ...font.caption, color: colors.textMuted, textAlign: 'center' },
   retry: {
     backgroundColor: colors.primary,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
   },
-  retryText: { color: readableOn(colors.primary), fontWeight: "700" },
+  retryText: { color: readableOn(colors.primary), fontWeight: '700' },
 });
