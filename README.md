@@ -4,7 +4,7 @@ Ember is a mobile app where you chat with AI characters, each with its own perso
 
 | | |
 |---|---|
-| **Mobile** | React Native 0.88 · Expo SDK 58 · Expo Router · TypeScript (strict) · **Clean Architecture** · **TanStack Query** (server state) + **Zustand** (client state) · FlashList v2 |
+| **Mobile** | React Native 0.88 · Expo SDK 58 · Expo Router · TypeScript (strict) · **Feature modules + Clean Architecture** · **TanStack Query** (server state) + **Zustand** (client state) · Reanimated 4 · FlashList v2 |
 | **Backend** | Python · FastAPI · WebSockets · Anthropic Claude (streaming) |
 | **Quality** | Layer boundaries enforced by ESLint · Jest (mobile) + Pytest (backend) · GitHub Actions CI · typed wire protocol on both ends |
 
@@ -18,59 +18,64 @@ Ember is a mobile app where you chat with AI characters, each with its own perso
 - **Resilient connection**: auto-reconnect with exponential backoff and jitter, heartbeat detection of half-open sockets, and an offline outbox. A message sent while offline is delivered automatically once the connection is back.
 - **Graceful failure**: dropped connections and rate limits become inline errors with a **Retry** button, never a frozen bubble.
 - **Offline-first**: conversations persist on device (debounced writes, flushed on background); the character catalog falls back to its last cached copy.
-- **Voice mode** (multimodal output): finished replies can be read aloud with on-device text-to-speech.
+- **Voice mode** (multimodal output): replies are read aloud *while they stream*, sentence by sentence, so the character starts talking with its first sentence instead of after the whole reply. Each character has its own voice, pitch and pace. Sending a message or tapping Stop silences them (barge-in), and any reply can be replayed. All on-device text-to-speech.
 - **Lifecycle-aware**: on native, the socket closes 30 s after the app goes to the background, so a quick app switch doesn't kill a streaming reply. It reconnects on foreground, and stale data refetches.
-- **Accessibility**: roles, labels and live regions on interactive elements; haptic feedback on send.
+- **Immersive 3D UI**: character cards tilt toward your finger (or mouse) with a moving light glare and layered parallax; avatars are lit 3D spheres with a moon on a real orbit that passes behind and in front of the planet. Cards deal in with a 3D flip, new messages swing in from their side, and the title recedes into the distance as you scroll. No WebGL: it's all transforms on the UI thread (Reanimated 4).
+- **Haptics as a language**: one semantic module decides how each moment feels: a soft press on cards, a firm thump on send, a rigid tap on stop, a light tap when the character starts typing, fine rate-limited ticks while tokens stream in, and a soft settle when the reply lands.
+- **Accessibility**: roles, labels and live regions on interactive elements; every animation respects the system Reduce Motion setting.
 
-## Clean Architecture
+## Architecture: feature modules with clean layers inside
+
+The app is split **by feature first, then by layer**. Each feature is a vertical slice that owns everything it needs, so a team can work on one feature without touching the others.
 
 ```mermaid
-flowchart TB
-  subgraph P["presentation (React)"]
-    SCR["Screens · components"] --> HK["Hooks"]
-    HK --> TQ["TanStack Query<br/>server state"]
-    HK --> ZS["Zustand store<br/>client state"]
+flowchart LR
+  APP["app/<br/>Expo Router routes (thin)"] --> HOME
+  CORE["core/<br/>app shell: container,<br/>providers, query client"] -. composes .-> CHM & CHAM
+  subgraph HOME["features/home"]
+    HS["HomeScreen"]
   end
-  subgraph A["application"]
-    UC["Use cases<br/>SendMessage · CancelReply · RetryReply<br/>SyncReplyStream · RestoreConversations …"]
+  subgraph CHAT["features/chat"]
+    direction TB
+    CHM["module.ts<br/>(wiring)"]
+    CP["presentation"] --> CA["application<br/>use cases"] --> CD["domain<br/>rules · ports"]
+    CDA["data<br/>WebSocket · storage"] --> CD
   end
-  subgraph D["domain (pure TypeScript)"]
-    EN["Entities · ReplyEvent"]
-    RU["Conversation rules<br/>(pure functions)"]
-    PO["Ports (interfaces)<br/>ChatGateway · CharacterRepository<br/>ConversationRepository · ChatStateStore"]
+  subgraph CHARS["features/characters"]
+    direction TB
+    CHAM["module.ts<br/>(wiring)"]
+    HP["presentation"] --> HA["application"] --> HD["domain"]
+    HDA["data<br/>REST · cache"] --> HD
   end
-  subgraph DA["data (adapters)"]
-    GW["WebSocketChatGateway<br/>+ RealtimeClient"]
-    RP["Repositories<br/>HTTP · AsyncStorage"]
-  end
-  DI["di/container.ts<br/>composition root"]
-
-  HK -->|calls| UC
-  UC --> RU
-  UC --> PO
-  ZS -. implements .-> PO
-  GW -. implements .-> PO
-  RP -. implements .-> PO
-  DI -. wires .-> P & A & DA
-  GW <-->|WebSocket| BE[("FastAPI backend")]
-  RP <-->|REST| BE
+  HOME --> CHAT
+  HOME --> CHARS
+  CHAT -->|"presentation only"| CHARS
+  CHAT & CHARS --> SHARED["shared/<br/>kernel: errors, ports, HTTP,<br/>storage, design system, haptics"]
 ```
 
-**The dependency rule: arrows only point inwards.**
+**Two sets of rules, both enforced by [`eslint.config.js`](mobile/eslint.config.js):**
 
-| Layer | Contains | May import |
-|---|---|---|
-| `domain/` | Entities, `ReplyEvent`, pure business rules (`conversationRules.ts`), **ports** (interfaces) | nothing (no React, no Expo, no libraries) |
-| `application/` | One class per use case (`SendMessage`, `CancelReply`, `RetryReply`, `SyncReplyStream`, …) | `domain` |
-| `data/` | Adapters that implement ports: `WebSocketChatGateway`, `CharacterRepositoryImpl`, `ConversationRepositoryImpl`, `HttpClient`, DTO mappers | `domain` |
-| `presentation/` | Screens, components, hooks, the Zustand store (implements `ChatStateStore`), TanStack Query client | `domain`, `application` (via the container) |
-| `di/` | The **composition root**: the only file that knows every concrete class | everything |
-| `app/` | Expo Router routes: one-line wrappers around screens | `presentation` |
+| Rule | What it means |
+|---|---|
+| **Public API only** | Other code uses a feature through `@/features/<name>` (screens, hooks, types) or `@/features/<name>/module` (UI-free wiring). Everything else in a feature is private. |
+| **One-way feature dependencies** | `home → chat → characters`. No cycles: characters never imports chat, and nothing imports home. |
+| **Only the UI crosses features** | A feature's `domain` and `application` layers never import another feature. Chat's use cases take a `ChatPartner {id, greeting}`, not a `Character`. |
+| **Clean layers inside each feature** | `presentation → application → domain`, `data → domain`. Domain and application stay free of React, Expo and libraries. |
+| **Shared kernel** | `shared/` imports no feature; `core/` (the app shell) is imported only by routes. |
 
-This isn't only a convention: **[`eslint.config.js`](mobile/eslint.config.js) fails the build** if, say, a use case imports React or a screen imports a repository directly. It checks both `@/` alias imports and relative imports.
+The linter catches violations through both `@/` aliases and relative paths, with a message that says which rule was broken.
+
+| Layer (inside a feature) | Contains |
+|---|---|
+| `domain/` | Entities, pure business rules (`conversationRules.ts`), the feature's **ports** (interfaces) |
+| `application/` | One class per use case: `SendMessage`, `CancelReply`, `RetryReply`, `SyncReplyStream`, `GetCharacters`, … |
+| `data/` | Adapters that implement the ports: `WebSocketChatGateway`, repositories, DTO mappers |
+| `presentation/` | Screens, components, hooks, the Zustand store (implements `ChatStateStore`), the feature's React context |
+| `module.ts` | The feature's **composition root**: builds its use cases from ports. `createChatModule(deps)` is the whole chat feature, ready to use. |
 
 What it buys:
-- **Testability:** use cases are tested through the real composition root with fakes for the ports ([`chatFlow.test.ts`](mobile/src/__tests__/application/chatFlow.test.ts)). No mocking library, no React, no network.
+- **Modularity:** a feature can be added, removed or handed to another team as one folder. Its public API is two files.
+- **Testability:** each feature is tested on its own, through its own module, with fakes for its ports ([`chatFlow.test.ts`](mobile/src/features/chat/__tests__/chatFlow.test.ts)). No mocking library, no React, no other features.
 - **Replaceability:** swapping WebSockets for SSE, AsyncStorage for MMKV, or REST for GraphQL means writing one adapter. Use cases and UI don't change.
 - **A wire-format firewall:** snake_case DTOs and JSON frames are mapped to domain types at the edge (`characterMapper`, `toReplyEvent`), so backend changes stay in `data/`.
 
@@ -85,7 +90,7 @@ Two kinds of state, two specialised tools, instead of one global store doing eve
 | Why | Caching, request dedupe, retries with backoff (transient errors only), refetch on app foreground, loading/error states, and deep links that load data on demand | Synchronous updates about 25 times a second while a reply streams; components subscribe to exactly their slice, so only the streaming bubble re-renders |
 | Persistence | Repository falls back to the last cached catalog when offline | Repository with debounced writes (one write per burst, not per token), flushed on background |
 
-Zustand sits behind the domain's `ChatStateStore` port, so use cases never import it. The store is created per container rather than as a module global, so every test gets an isolated instance.
+Zustand sits behind the chat domain's `ChatStateStore` port, so use cases never import it. The store is created per chat module rather than as a module global, so every test gets an isolated instance. Each feature gets its module through its own React context, so features don't share a global container.
 
 ### Why not Redux Toolkit?
 RTK + RTK Query would also work. Here, TanStack Query + Zustand covers the same ground with less boilerplate. Pure domain rules (`applyReplyEvent`) already give the testable, reducer-style updates RTK is known for, and they run in a framework-free layer.
@@ -94,7 +99,7 @@ RTK + RTK Query would also work. Here, TanStack Query + Zustand covers the same 
 
 ### Wire protocol
 
-The protocol is defined in [`backend/app/chat/protocol.py`](backend/app/chat/protocol.py) and mirrored as a TypeScript discriminated union in [`mobile/src/data/realtime/protocol.ts`](mobile/src/data/realtime/protocol.ts).
+The protocol is defined in [`backend/app/chat/protocol.py`](backend/app/chat/protocol.py) and mirrored as a TypeScript discriminated union in [`mobile/src/features/chat/data/realtime/protocol.ts`](mobile/src/features/chat/data/realtime/protocol.ts).
 
 ```
 client → server   chat.send {request_id, character_id, messages[]} · chat.cancel {request_id} · ping
@@ -117,13 +122,24 @@ server → client   chat.started · chat.delta {seq, text} · chat.completed {st
 
 ```
 mobile/src/
-  domain/          entities/ · rules/conversationRules.ts · ports.ts · errors.ts
-  application/     usecases/ (one class per use case) · PendingReplies.ts
-  data/            realtime/ (RealtimeClient, WebSocketChatGateway, protocol) · remote/ · local/ · repositories/ · mappers/
-  presentation/    screens/ · components/ · hooks/ · state/ (Zustand store, TanStack Query client) · theme/
-  di/              container.ts (composition root) · ContainerContext.tsx
-  app/             Expo Router routes (thin)
-  __tests__/       domain/ · application/ · data/ · support/fakes.ts
+  app/                   Expo Router routes (one-line wrappers around feature screens)
+  core/                  app shell: container.ts (composes feature modules), AppProviders, query client
+  features/
+    chat/                real-time conversations
+      domain/            Conversation, ReplyEvent, conversationRules (pure), ports
+      application/       SendMessage, CancelReply, RetryReply, SyncReplyStream, RestoreConversations, …
+      data/              realtime/ (RealtimeClient, WebSocketChatGateway, protocol), ConversationRepositoryImpl
+      presentation/      ChatScreen, components/, hooks/, state/ (Zustand store), ChatModuleContext
+      module.ts          wiring: createChatModule(ports), createChatAdapters(infra)
+      index.ts           public API (screens, hooks, types)
+      __tests__/         rules, use-case flows, realtime client, adapters
+    characters/          the character catalog (same layout)
+    home/                landing screen composing characters + chat
+  shared/
+    domain/              AppError, shared ports (Clock, IdGenerator)
+    data/                HttpClient, KeyValueStorage
+    ui/                  design system: theme tokens, motion (Tilt3D, Entrance), Orb, AuroraBackground, VoiceWave, haptics
+    config/              environment (API and WebSocket URLs)
 backend/app/
   main.py          REST catalog + /v1/chat WebSocket
   chat/            protocol, session (streaming, cancel, coalescing), history, rate_limit

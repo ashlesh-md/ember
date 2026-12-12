@@ -2,12 +2,11 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 
-import { AppProviders } from '@/presentation/AppProviders';
-import { useChatHydrated } from '@/presentation/hooks/chat';
-import { useAppLifecycle } from '@/presentation/hooks/useAppLifecycle';
-import { colors } from '@/presentation/theme/theme';
+import { AppProviders } from '@/core/AppProviders';
+import { useChatHydrated, useChatLifecycle } from '@/features/chat';
+import { colors } from '@/shared/ui/theme';
 
-/** Routes are thin: they only compose presentation-layer screens. */
+/** Routes are thin: they only compose feature screens. */
 export default function RootLayout() {
   return (
     <AppProviders>
@@ -18,7 +17,7 @@ export default function RootLayout() {
 }
 
 function RootNavigator() {
-  useAppLifecycle();
+  useChatLifecycle();
   const hydrated = useChatHydrated();
 
   if (!hydrated) {

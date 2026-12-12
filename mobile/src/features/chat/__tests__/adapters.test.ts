@@ -1,0 +1,36 @@
+import { InMemoryKeyValueStorage } from '@/shared/testing/fakes';
+
+import { ConversationRepositoryImpl } from '../data/ConversationRepositoryImpl';
+import { toReplyEvent } from '../data/realtime/WebSocketChatGateway';
+
+describe('toReplyEvent (wire -> domain)', () => {
+  it('maps frames and normalises unknown stop reasons', () => {
+    expect(toReplyEvent({ type: 'chat.delta', request_id: 'r', seq: 2, text: 'x' })).toEqual({
+      kind: 'delta', requestId: 'r', seq: 2, text: 'x',
+    });
+    expect(toReplyEvent({ type: 'chat.completed', request_id: 'r', stop_reason: 'weird', output_tokens: 1 })).toEqual({
+      kind: 'completed', requestId: 'r', stopReason: 'other',
+    });
+    expect(toReplyEvent({ type: 'pong' })).toBeNull();
+    expect(toReplyEvent({ type: 'chat.error', code: 'bad_frame', message: 'x', retryable: false })).toBeNull();
+  });
+});
+
+describe('ConversationRepositoryImpl', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('debounces writes and flushes the latest snapshot', async () => {
+    const storage = new InMemoryKeyValueStorage();
+    const spy = jest.spyOn(storage, 'setJson');
+    const repo = new ConversationRepositoryImpl(storage, 500);
+
+    for (let i = 0; i < 25; i++) repo.saveAll({ a: { characterId: 'a', updatedAt: i, messages: [] } });
+    expect(spy).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(500);
+    await Promise.resolve();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await repo.loadAll()).a?.updatedAt).toBe(24);
+  });
+});

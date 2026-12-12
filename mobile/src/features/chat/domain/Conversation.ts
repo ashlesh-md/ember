@@ -1,0 +1,50 @@
+export type MessageRole = 'user' | 'assistant';
+
+export type MessageStatus =
+  | 'pending' // assistant placeholder: request sent, waiting for the first token
+  | 'streaming'
+  | 'done'
+  | 'cancelled'
+  | 'error';
+
+export interface MessageError {
+  readonly message: string;
+  readonly retryable: boolean;
+}
+
+export interface ChatMessage {
+  readonly id: string;
+  readonly role: MessageRole;
+  readonly text: string;
+  readonly createdAt: number;
+  readonly status: MessageStatus;
+  /** Assistant messages: the request that produced them. */
+  readonly requestId?: string;
+  /** Last applied stream sequence number, used to drop duplicates. */
+  readonly lastSeq?: number;
+  readonly error?: MessageError;
+}
+
+export interface Conversation {
+  readonly characterId: string;
+  readonly messages: readonly ChatMessage[];
+  readonly updatedAt: number;
+}
+
+/** One turn of context sent to the model. */
+export interface ChatTurn {
+  readonly role: MessageRole;
+  readonly content: string;
+}
+
+export type ConversationMap = Readonly<Record<string, Conversation>>;
+
+export function isInFlight(m: ChatMessage): boolean {
+  return m.status === 'pending' || m.status === 'streaming';
+}
+
+/** Who the conversation is with. Chat needs only this, not the full character catalog entry. */
+export interface ChatPartner {
+  id: string;
+  greeting: string;
+}
