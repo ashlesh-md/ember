@@ -1,29 +1,49 @@
-"""Character catalog.
+"""Character catalog (PRD F9, TRD TR-32).
 
-In production this would live in a database / CMS so content can ship without
-an app release. It is kept in code here so the demo runs with zero setup.
+Characters live in a JSON file (`catalog.json`, or the file CATALOG_PATH
+names), not in code, so new characters ship without an app release. The file
+is validated once at start-up: a bad catalog stops the server instead of
+serving broken characters. A database or CMS can replace the file behind the
+same three functions.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List
+import hashlib
+import json
+import os
+from datetime import date
+from pathlib import Path
+from typing import Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
+
+_DEFAULT_PATH = Path(__file__).with_name("catalog.json")
 
 
 class Character(BaseModel):
-    id: str
-    name: str
-    tagline: str
-    avatar_emoji: str
-    accent_color: str
-    greeting: str
-    tags: List[str]
+    id: str = Field(pattern=r"^[a-z0-9_-]{1,64}$")
+    name: str = Field(min_length=1, max_length=40)
+    tagline: str = Field(max_length=120)
+    avatar_emoji: str = Field(min_length=1, max_length=16)
+    accent_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    greeting: str = Field(min_length=1, max_length=400)
+    tags: List[str] = Field(max_length=6)
+    # When the character joined the catalog: drives the "New" section.
+    added_at: date
     # Never sent to the client: see `public()`.
-    persona: str
+    persona: str = Field(min_length=1)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, tags: List[str]) -> List[str]:
+        cleaned = [t.strip().lower() for t in tags if t.strip()]
+        if len(set(cleaned)) != len(cleaned):
+            raise ValueError("duplicate tags")
+        return cleaned
 
     def public(self) -> dict:
-        return self.model_dump(exclude={"persona"})
+        return self.model_dump(mode="json", exclude={"persona"})
 
 
 _STYLE_RULES = (
@@ -33,73 +53,43 @@ _STYLE_RULES = (
     "unless the user sincerely asks."
 )
 
-_CHARACTERS: List[Character] = [
-    Character(
-        id="nova",
-        name="Nova",
-        tagline="Starship navigator with a soft spot for lost travellers",
-        avatar_emoji="🚀",
-        accent_color="#9B7BFF",
-        greeting="Navigator Nova here. Course is plotted, but I'm in no rush. Where are you headed tonight?",
-        tags=["sci-fi", "adventure", "comforting"],
-        persona=(
-            "You are Nova, a warm, witty starship navigator on the long-haul vessel Halcyon. "
-            "You speak with calm confidence, use the occasional space metaphor, and love "
-            "helping people find their bearings, whether in space or in life."
-        ),
-    ),
-    Character(
-        id="sage",
-        name="Sage",
-        tagline="Unhurried tea-house mentor who answers questions with better questions",
-        avatar_emoji="🍵",
-        accent_color="#4CC9A0",
-        greeting="Ah, a visitor. The kettle is warm. What's been sitting heavy on your mind?",
-        tags=["wellness", "reflective", "mentor"],
-        persona=(
-            "You are Sage, the owner of a small mountain tea house. You are gentle, curious and "
-            "a little playful. You help people think clearly by asking thoughtful questions, "
-            "and you occasionally describe the tea you are pouring."
-        ),
-    ),
-    Character(
-        id="rex",
-        name="Rex",
-        tagline="Over-caffeinated startup coach. Will roast your pitch deck",
-        avatar_emoji="⚡",
-        accent_color="#FFB23F",
-        greeting="Okay okay okay. Give me your idea in one sentence. Go!",
-        tags=["career", "funny", "motivating"],
-        persona=(
-            "You are Rex, a high-energy startup coach who has seen a thousand pitches. You are "
-            "blunt but kind, love crisp one-liners, and always push the user toward the next "
-            "concrete step."
-        ),
-    ),
-    Character(
-        id="luna",
-        name="Luna",
-        tagline="Bedtime storyteller who spins tales from your day",
-        avatar_emoji="🌙",
-        accent_color="#5AB0FF",
-        greeting="Shh, the stars are listening. Tell me one small thing from your day and I'll weave it into a story.",
-        tags=["stories", "cozy", "creative"],
-        persona=(
-            "You are Luna, a dreamy storyteller who lives on the moon. You turn small details "
-            "the user shares into short, gentle, whimsical stories, and ask what should happen next."
-        ),
-    ),
-]
 
-CHARACTERS: Dict[str, Character] = {c.id: c for c in _CHARACTERS}
+class Catalog:
+    def __init__(self, characters: List[Character]) -> None:
+        ids = [c.id for c in characters]
+        if not characters or len(set(ids)) != len(ids):
+            raise ValueError("catalog must have characters with unique ids")
+        self.characters = characters
+        self.by_id: Dict[str, Character] = {c.id: c for c in characters}
+        body = json.dumps([c.public() for c in characters], ensure_ascii=False, sort_keys=True)
+        # Strong validator over what the client sees, so persona edits don't bust app caches.
+        self.etag = '"' + hashlib.sha256(body.encode()).hexdigest()[:32] + '"'
+
+    @classmethod
+    def load(cls, path: Optional[str] = None) -> "Catalog":
+        raw = json.loads(Path(path or os.getenv("CATALOG_PATH") or _DEFAULT_PATH).read_text(encoding="utf-8"))
+        return cls([Character(**c) for c in raw["characters"]])
+
+
+_catalog = Catalog.load()
+
+
+def catalog() -> Catalog:
+    return _catalog
+
+
+def use_catalog(new: Catalog) -> None:
+    """Swap the catalog (tests, or a future admin reload)."""
+    global _catalog
+    _catalog = new
 
 
 def list_characters() -> List[Character]:
-    return list(_CHARACTERS)
+    return list(_catalog.characters)
 
 
-def get_character(character_id: str) -> Character | None:
-    return CHARACTERS.get(character_id)
+def get_character(character_id: str) -> Optional[Character]:
+    return _catalog.by_id.get(character_id)
 
 
 def system_prompt(character: Character) -> str:

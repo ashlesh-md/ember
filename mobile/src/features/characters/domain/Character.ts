@@ -7,4 +7,6 @@ export interface Character {
   readonly accentColor: string;
   readonly greeting: string;
   readonly tags: readonly string[];
+  /** When the character joined the catalog (epoch ms); 0 if unknown. Drives "New". */
+  readonly addedAt: number;
 }

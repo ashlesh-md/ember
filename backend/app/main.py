@@ -8,11 +8,11 @@ from contextlib import asynccontextmanager
 
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response, WebSocket
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 
-from .characters import get_character, list_characters
+from .characters import catalog, get_character
 from .chat.rate_limit import DeviceLimiter
 from .chat.session import ChatSession
 from .config import get_settings
@@ -58,8 +58,14 @@ async def health() -> dict:
 
 
 @app.get("/v1/characters")
-async def characters() -> dict:
-    return {"characters": [c.public() for c in list_characters()]}
+async def characters(request: Request, response: Response):
+    # Revalidate every time, but skip the body when the app already has this version (TR-32).
+    current = catalog()
+    headers = {"ETag": current.etag, "Cache-Control": "no-cache"}
+    if current.etag in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    response.headers.update(headers)
+    return {"characters": [c.public() for c in current.characters]}
 
 
 @app.get("/v1/characters/{character_id}")
