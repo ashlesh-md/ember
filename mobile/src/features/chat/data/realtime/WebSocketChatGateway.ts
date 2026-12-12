@@ -18,6 +18,12 @@ export function toReplyEvent(frame: ServerFrame): ReplyEvent | null {
       const reason = STOP_REASONS.find((r) => r === frame.stop_reason) ?? 'other';
       return { kind: 'completed', requestId: frame.request_id, stopReason: reason };
     }
+    case 'chat.safety':
+      return {
+        kind: 'crisis',
+        requestId: frame.request_id,
+        helplines: frame.helplines.map((h) => ({ name: h.name, phone: h.phone, url: h.url })),
+      };
     case 'chat.error':
       return frame.request_id
         ? { kind: 'failed', requestId: frame.request_id, code: frame.code, message: frame.message, retryable: frame.retryable }
@@ -39,12 +45,15 @@ export class WebSocketChatGateway implements ChatGateway {
     this.client.disconnect();
   }
 
-  requestReply({ requestId, characterId, history }: Parameters<ChatGateway['requestReply']>[0]): boolean {
+  requestReply({ requestId, characterId, history, options }: Parameters<ChatGateway['requestReply']>[0]): boolean {
     return this.client.send({
       type: 'chat.send',
       request_id: requestId,
       character_id: characterId,
       messages: history.map((t) => ({ role: t.role, content: t.content })),
+      romance: options.romance,
+      ...(options.country ? { country: options.country } : {}),
+      ...(options.deviceId ? { device_id: options.deviceId } : {}),
     });
   }
 

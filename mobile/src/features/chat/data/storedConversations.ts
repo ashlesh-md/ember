@@ -1,4 +1,4 @@
-import { ChatMessage, Conversation, ConversationMap, MessageStatus } from '../domain/Conversation';
+import { ChatMessage, Conversation, ConversationMap, Helpline, MessageStatus, SafetyNotice } from '../domain/Conversation';
 
 /**
  * Messages kept per conversation on disk. All chats live under one storage
@@ -12,9 +12,31 @@ const STATUSES: readonly MessageStatus[] = ['pending', 'streaming', 'done', 'can
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+function toHelpline(raw: unknown): Helpline | null {
+  if (!isObject(raw) || typeof raw.name !== 'string') return null;
+  return {
+    name: raw.name,
+    ...(typeof raw.phone === 'string' ? { phone: raw.phone } : {}),
+    ...(typeof raw.url === 'string' && raw.url.startsWith('https://') ? { url: raw.url } : {}),
+  };
+}
+
+function toSafety(raw: unknown): SafetyNotice | undefined {
+  if (!isObject(raw) || raw.kind !== 'crisis' || !Array.isArray(raw.helplines)) return undefined;
+  const helplines = raw.helplines.map(toHelpline).filter((h): h is Helpline => h !== null);
+  return helplines.length ? { kind: 'crisis', helplines, ...(raw.acknowledged === true ? { acknowledged: true } : {}) } : undefined;
+}
+
+function toVersions(raw: unknown, selected: unknown): Pick<ChatMessage, 'versions' | 'selectedVersion'> {
+  if (!Array.isArray(raw) || raw.length === 0 || !raw.every((v) => typeof v === 'string')) return {};
+  const versions = raw.slice(-3) as string[];
+  const index = typeof selected === 'number' && Number.isInteger(selected) && selected >= 0 && selected < versions.length ? selected : undefined;
+  return { versions, ...(index !== undefined ? { selectedVersion: index } : {}) };
+}
+
 function toMessage(raw: unknown): ChatMessage | null {
   if (!isObject(raw)) return null;
-  const { id, role, text, createdAt, status, requestId, lastSeq, error } = raw;
+  const { id, role, text, createdAt, status, requestId, lastSeq, error, versions, selectedVersion, rating, reported, safety } = raw;
   if (typeof id !== 'string' || (role !== 'user' && role !== 'assistant')) return null;
   if (typeof text !== 'string' || typeof createdAt !== 'number' || !STATUSES.includes(status as MessageStatus)) return null;
   return {
@@ -26,8 +48,18 @@ function toMessage(raw: unknown): ChatMessage | null {
     ...(typeof requestId === 'string' ? { requestId } : {}),
     ...(typeof lastSeq === 'number' ? { lastSeq } : {}),
     ...(isObject(error) && typeof error.message === 'string'
-      ? { error: { message: error.message, retryable: error.retryable !== false } }
+      ? {
+          error: {
+            message: error.message,
+            retryable: error.retryable !== false,
+            ...(typeof error.code === 'string' ? { code: error.code } : {}),
+          },
+        }
       : {}),
+    ...toVersions(versions, selectedVersion),
+    ...(rating === 1 || rating === -1 ? { rating } : {}),
+    ...(reported === true ? { reported: true } : {}),
+    ...(toSafety(safety) ? { safety: toSafety(safety) } : {}),
   };
 }
 

@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CharactersModuleProvider } from '@/features/characters';
 import { ChatModuleProvider } from '@/features/chat';
+import { PreferencesModuleProvider } from '@/features/preferences';
 
 import { AppContainer, createAppContainer } from './container';
 import { bindQueryFocusToAppState } from './queryClient';
@@ -14,12 +15,17 @@ export function AppProviders({ children, container }: { children: ReactNode; con
 
   // React Native has no window focus: refetch stale server state when the app resumes.
   useEffect(() => bindQueryFocusToAppState(), []);
+  useEffect(() => {
+    void app.preferences.service.restore();
+  }, [app]);
 
   return (
     <QueryClientProvider client={app.queryClient}>
       <CharactersModuleProvider module={app.characters}>
         <ChatModuleProvider module={app.chat}>
-          <SafeAreaProvider>{children}</SafeAreaProvider>
+          <PreferencesModuleProvider module={app.preferences}>
+            <SafeAreaProvider>{children}</SafeAreaProvider>
+          </PreferencesModuleProvider>
         </ChatModuleProvider>
       </CharactersModuleProvider>
     </QueryClientProvider>
