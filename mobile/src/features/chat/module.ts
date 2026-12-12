@@ -17,14 +17,18 @@ import { SendMessage } from './application/SendMessage';
 import { StartConversation } from './application/StartConversation';
 import { SyncReplyStream } from './application/SyncReplyStream';
 import { ConversationRepositoryImpl } from './data/ConversationRepositoryImpl';
+import { ExpoSpeechInput } from './data/ExpoSpeechInput';
 import { FeedbackGatewayImpl } from './data/FeedbackGatewayImpl';
 import { RealtimeClient } from './data/realtime/RealtimeClient';
 import { WebSocketChatGateway } from './data/realtime/WebSocketChatGateway';
 import { ChatGateway, ConversationRepository, FeedbackGateway, ReplyOptionsProvider } from './domain/ports';
+import { SpeechInput } from './domain/speech';
 import { ChatStore, createChatStore, ZustandChatStateStore } from './presentation/state/chatStore';
 
 export interface ChatModule {
   store: ChatStore;
+  /** The device speech recogniser, for dictation and conversation mode (PRD F5). */
+  speech: SpeechInput;
   /** Write pending chat history to disk immediately. */
   flush: () => Promise<void>;
   useCases: {
@@ -47,6 +51,7 @@ export interface ChatModuleDeps {
   gateway: ChatGateway;
   conversations: ConversationRepository;
   feedback: FeedbackGateway;
+  speech: SpeechInput;
   /** The user's romance setting, country and device id, read on every request. */
   options: ReplyOptionsProvider;
   analytics: Analytics;
@@ -55,7 +60,7 @@ export interface ChatModuleDeps {
 }
 
 export function createChatModule(deps: ChatModuleDeps): ChatModule {
-  const { gateway, conversations, feedback, options, analytics, ids, clock } = deps;
+  const { gateway, conversations, feedback, speech, options, analytics, ids, clock } = deps;
   const store = createChatStore();
   const state = new ZustandChatStateStore(store, conversations);
   const pending = new PendingReplies();
@@ -66,6 +71,7 @@ export function createChatModule(deps: ChatModuleDeps): ChatModule {
 
   return {
     store,
+    speech,
     flush: () => conversations.flush(),
     useCases: {
       restoreConversations: new RestoreConversations(conversations, state),
@@ -89,10 +95,11 @@ export function createChatAdapters(infra: {
   storage: KeyValueStorage;
   http: HttpClient;
   wsUrl: string;
-}): Pick<ChatModuleDeps, 'gateway' | 'conversations' | 'feedback'> {
+}): Pick<ChatModuleDeps, 'gateway' | 'conversations' | 'feedback' | 'speech'> {
   return {
     gateway: new WebSocketChatGateway(new RealtimeClient({ url: infra.wsUrl })),
     conversations: new ConversationRepositoryImpl(infra.storage),
     feedback: new FeedbackGatewayImpl(infra.http),
+    speech: new ExpoSpeechInput(),
   };
 }

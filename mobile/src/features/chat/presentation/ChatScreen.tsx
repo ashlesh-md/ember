@@ -1,15 +1,30 @@
 import { FlashList } from '@shopify/flash-list';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Character, useCharacter, voicePersonaFor } from '@/features/characters';
 import { usePreferences, useUpdatePreference } from '@/features/preferences';
-import { ChatMessage, Rating } from '../domain/Conversation';
+import { ConversationLoop } from '../application/ConversationLoop';
+import { ChatMessage, isInFlight, Rating } from '../domain/Conversation';
 import { breakReminderDue, canEdit, canRegenerate } from '../domain/conversationRules';
 import { RatingReason, ReportReason } from '../domain/ports';
+import { recognitionLocale } from '../domain/speech';
+import { useChatModule } from './ChatModuleContext';
+import { ConversationMode } from './components/ConversationMode';
+import { explainDenied } from './hooks/useDictation';
 
 import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
 import { BreakReminder } from './components/BreakReminder';
@@ -52,8 +67,56 @@ export function ChatScreen({ characterId }: { characterId: string }) {
 
   // Only messages created after the screen opened animate in (and get narrated); history appears instantly.
   const [openedAt] = useState(Date.now);
-  const { voiceEnabled, toggleVoice, speakingId, speakMessage } = useVoice(messages, voicePersonaFor(characterId), openedAt);
+  const persona = voicePersonaFor(characterId);
+  const { voiceEnabled, toggleVoice, speakingId, speakMessage, stopSpeaking, isSpeaking } = useVoice(messages, persona, openedAt);
   const speaking = speakingId !== undefined;
+
+  // ----- voice input (PRD F5) -----
+  const { speech } = useChatModule();
+  const speechLang = recognitionLocale(persona.language);
+  // The loop outlives renders; it reaches the latest actions through this ref.
+  const live = useRef({
+    send: (_: string) => {},
+    cancel: () => {},
+    stopSpeaking,
+  });
+  const [loop] = useState(
+    () =>
+      new ConversationLoop({
+        speech,
+        lang: speechLang,
+        send: (text) => live.current.send(text),
+        cancelReply: () => live.current.cancel(),
+        stopSpeaking: () => live.current.stopSpeaking(),
+        clock: { now: () => Date.now() },
+      }),
+  );
+  const talk = useSyncExternalStore(loop.subscribe, loop.getState);
+  const lastMessage = messages?.[messages.length - 1];
+
+  // Tell the loop when the character starts and stops talking. This runs after useVoice's
+  // own effect, so isSpeaking() already includes a reply that just started narrating.
+  useEffect(() => {
+    const reply =
+      lastMessage?.role === 'assistant'
+        ? {
+            createdAt: lastMessage.createdAt,
+            finished: !isInFlight(lastMessage),
+          }
+        : undefined;
+    loop.observe({ speaking: isSpeaking(), reply });
+  }, [loop, lastMessage, speakingId, isSpeaking]);
+
+  // A call or the app leaving the foreground pauses the conversation (TRD TR-26).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') loop.interrupt();
+    });
+    return () => {
+      sub.remove();
+      loop.close();
+    };
+  }, [loop]);
 
   useEffect(() => {
     actions.start();
@@ -69,7 +132,10 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   // ----- message actions (PRD F4) -----
   const [actionsFor, setActionsFor] = useState<ChatMessage | null>(null);
   const [reportFor, setReportFor] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ messageId: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    messageId: string;
+    text: string;
+  } | null>(null);
   const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
   const reportTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
@@ -134,6 +200,20 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   );
 
   const onRate = useCallback((id: string, value: Rating, reasons: RatingReason[]) => rate(id, value, reasons), [rate]);
+  useEffect(() => {
+    live.current = { send: actions.send, cancel: actions.cancel, stopSpeaking };
+  });
+
+  const startConversation = async () => {
+    setEditing(null);
+    stopSpeaking();
+    if (!voiceEnabled) toggleVoice(); // replies are read aloud in conversation mode
+    await loop.open();
+    const { notice } = loop.getState();
+    if (notice === 'no-permission') explainDenied('denied');
+    else if (notice === 'unavailable') explainDenied('unavailable');
+  };
+
   const onSend = (text: string) => {
     if (editing) {
       actions.edit(editing.messageId, text);
@@ -171,7 +251,21 @@ export function ChatScreen({ characterId }: { characterId: string }) {
         onUndoReport={undoReport}
       />
     ),
-    [accent, lastId, lastReplyId, hasUserTurn, retry, openedAt, speakingId, speakMessage, onRate, selectVersion, acknowledgeSafety, undoable, undoReport],
+    [
+      accent,
+      lastId,
+      lastReplyId,
+      hasUserTurn,
+      retry,
+      openedAt,
+      speakingId,
+      speakMessage,
+      onRate,
+      selectVersion,
+      acknowledgeSafety,
+      undoable,
+      undoReport,
+    ],
   );
 
   const onToggleVoice = () => {
@@ -222,13 +316,24 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                   accessibilityRole="switch"
                   accessibilityState={{ checked: voiceEnabled }}
                   accessibilityLabel="Voice mode: read replies aloud as they arrive"
-                  style={[styles.chip, voiceEnabled && { backgroundColor: withAlpha(accent, 0.18), borderColor: withAlpha(accent, 0.7) }]}
+                  style={[
+                    styles.chip,
+                    voiceEnabled && {
+                      backgroundColor: withAlpha(accent, 0.18),
+                      borderColor: withAlpha(accent, 0.7),
+                    },
+                  ]}
                 >
                   <VoiceWave color={voiceEnabled ? accent : colors.textFaint} active={speaking} />
                   {voiceEnabled ? null : <View style={styles.chipSlash} />}
                 </Pressable>
                 <Pressable
-                  onPress={() => router.push({ pathname: '/memory/[characterId]', params: { characterId } })}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/memory/[characterId]',
+                      params: { characterId },
+                    })
+                  }
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={`What ${character.name} remembers`}
@@ -286,6 +391,9 @@ export function ChatScreen({ characterId }: { characterId: string }) {
             onStop={actions.cancel}
             editing={editing}
             onCancelEdit={() => setEditing(null)}
+            speech={speech}
+            speechLang={speechLang}
+            onConversation={() => void startConversation()}
           />
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -306,6 +414,15 @@ export function ChatScreen({ characterId }: { characterId: string }) {
           </>
         ) : null}
       </Sheet>
+      <ConversationMode
+        state={talk}
+        name={character.name}
+        emoji={character.avatarEmoji}
+        accent={accent}
+        replyText={lastMessage?.role === 'assistant' ? lastMessage.text : undefined}
+        onTap={() => loop.tap()}
+        onClose={() => loop.close()}
+      />
       <ReportSheet visible={reportFor !== null} onClose={() => setReportFor(null)} onSubmit={submitReport} />
     </View>
   );
@@ -323,7 +440,14 @@ function Hero({ character, busy, speaking }: { character: Character; busy: boole
         {character.tags.map((t) => (
           <Text
             key={t}
-            style={[styles.tag, { color: accent, borderColor: withAlpha(accent, 0.35), backgroundColor: withAlpha(accent, 0.1) }]}
+            style={[
+              styles.tag,
+              {
+                color: accent,
+                borderColor: withAlpha(accent, 0.35),
+                backgroundColor: withAlpha(accent, 0.1),
+              },
+            ]}
           >
             {t}
           </Text>
@@ -336,7 +460,12 @@ function Hero({ character, busy, speaking }: { character: Character; busy: boole
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bg,
+  },
   muted: { ...font.caption, color: colors.textMuted },
   listContent: { paddingVertical: spacing.md },
   headerTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -354,10 +483,36 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   chipText: { fontSize: 16, color: colors.text },
-  chipSlash: { position: 'absolute', width: 2, height: 22, borderRadius: 1, backgroundColor: colors.textMuted, transform: [{ rotate: '-45deg' }] },
-  hero: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xxl, paddingBottom: spacing.xl, paddingHorizontal: spacing.xl },
+  chipSlash: {
+    position: 'absolute',
+    width: 2,
+    height: 22,
+    borderRadius: 1,
+    backgroundColor: colors.textMuted,
+    transform: [{ rotate: '-45deg' }],
+  },
+  hero: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
+    paddingHorizontal: spacing.xl,
+  },
   heroName: { ...font.title, color: colors.text, marginTop: spacing.lg },
   heroTagline: { ...font.body, color: colors.textMuted, textAlign: 'center' },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs, marginTop: spacing.xs },
-  tag: { ...font.tiny, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 3, overflow: 'hidden' },
+  tags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  tag: {
+    ...font.tiny,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
 });
