@@ -1,21 +1,22 @@
-import { ChatGateway, ChatStateStore } from '../domain/ports';
+import { ChatGateway, ChatStateStore, ReplyOptionsProvider } from '../domain/ports';
 import { applyReplyEvent, toHistory } from '../domain/conversationRules';
 
 import { PendingReplies } from './PendingReplies';
 
-interface Deps {
+export interface ReplyDeps {
   state: ChatStateStore;
   gateway: ChatGateway;
   pending: PendingReplies;
+  options: ReplyOptionsProvider;
 }
 
-/** Shared by SendMessage and RetryReply: ask the gateway for a reply to the current history. */
-export function requestReply({ state, gateway, pending }: Deps, characterId: string, requestId: string): void {
+/** Shared by every use case that asks for a reply: send, retry, regenerate, edit. */
+export function requestReply({ state, gateway, pending, options }: ReplyDeps, characterId: string, requestId: string): void {
   const convo = state.getConversation(characterId);
   if (!convo) return;
 
   pending.add(requestId, characterId);
-  const accepted = gateway.requestReply({ requestId, characterId, history: toHistory(convo) });
+  const accepted = gateway.requestReply({ requestId, characterId, history: toHistory(convo), options: options.current() });
   if (!accepted) {
     pending.remove(requestId);
     state.update(characterId, (c) =>

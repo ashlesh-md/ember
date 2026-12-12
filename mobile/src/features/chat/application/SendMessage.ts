@@ -1,30 +1,29 @@
+import { Analytics } from '@/shared/domain/analytics';
 import { Clock, IdGenerator } from '@/shared/domain/ports';
-import { ChatGateway, ChatStateStore } from '../domain/ports';
 import { addUserTurn, hasReplyInFlight, normaliseUserText } from '../domain/conversationRules';
 
-import { PendingReplies } from './PendingReplies';
-import { requestReply } from './requestReply';
+import { ReplyDeps, requestReply } from './requestReply';
 
 export type SendResult = 'sent' | 'empty' | 'busy' | 'no_conversation';
 
 export class SendMessage {
   constructor(
-    private readonly state: ChatStateStore,
-    private readonly gateway: ChatGateway,
-    private readonly pending: PendingReplies,
+    private readonly deps: ReplyDeps,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly analytics: Analytics,
   ) {}
 
   execute(characterId: string, rawText: string): SendResult {
     const text = normaliseUserText(rawText);
     if (!text) return 'empty';
-    const convo = this.state.getConversation(characterId);
+    const { state } = this.deps;
+    const convo = state.getConversation(characterId);
     if (!convo) return 'no_conversation';
     if (hasReplyInFlight(convo)) return 'busy'; // one reply at a time per conversation
 
     const requestId = this.ids.next('r_');
-    this.state.update(characterId, (c) =>
+    state.update(characterId, (c) =>
       c
         ? addUserTurn(c, {
             text,
@@ -35,7 +34,8 @@ export class SendMessage {
           })
         : c,
     );
-    requestReply({ state: this.state, gateway: this.gateway, pending: this.pending }, characterId, requestId);
+    requestReply(this.deps, characterId, requestId);
+    this.analytics.track({ name: 'message_sent', characterId });
     return 'sent';
   }
 }

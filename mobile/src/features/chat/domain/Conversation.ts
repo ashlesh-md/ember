@@ -10,7 +10,25 @@ export type MessageStatus =
 export interface MessageError {
   readonly message: string;
   readonly retryable: boolean;
+  /** Server error code, when known (e.g. blocked_input, daily_limit). */
+  readonly code?: string;
 }
+
+export interface Helpline {
+  readonly name: string;
+  readonly phone?: string;
+  readonly url?: string;
+}
+
+/** A safety moment attached to a reply (PRD FR-1.3). */
+export interface SafetyNotice {
+  readonly kind: 'crisis';
+  readonly helplines: readonly Helpline[];
+  /** The user tapped "I'm safe for now". */
+  readonly acknowledged?: boolean;
+}
+
+export type Rating = 1 | -1;
 
 export interface ChatMessage {
   readonly id: string;
@@ -23,6 +41,12 @@ export interface ChatMessage {
   /** Last applied stream sequence number, used to drop duplicates. */
   readonly lastSeq?: number;
   readonly error?: MessageError;
+  /** Completed versions of this reply (regenerate, PRD FR-4.2); `text` is the selected one. */
+  readonly versions?: readonly string[];
+  readonly selectedVersion?: number;
+  readonly rating?: Rating;
+  readonly reported?: boolean;
+  readonly safety?: SafetyNotice;
 }
 
 export interface Conversation {

@@ -8,7 +8,7 @@ const expoConfig = require('eslint-config-expo/flat');
  * 1. Feature modules (src/features/<name>) are vertical slices. Other code may
  *    use a feature only through its public entry points, `@/features/<name>`
  *    (UI and types) and `@/features/<name>/module` (wiring), never its internals, and feature dependencies point one way (no cycles):
- *        home -> chat -> characters
+ *        home -> chat -> characters,   home -> preferences,   chat -> preferences
  *    Only presentation code crosses features; domain and application never do.
  *
  * 2. Inside every module, Clean Architecture layers point inwards:
@@ -51,9 +51,10 @@ const FRAMEWORKS = {
 const restrict = (files, patterns) => ({ files, rules: { 'no-restricted-imports': ['error', { patterns }] } });
 
 const featureRules = {
-  characters: [feature('characters', 'chat'), feature('characters', 'home')],
+  characters: [feature('characters', 'chat'), feature('characters', 'home'), feature('characters', 'preferences')],
   chat: [feature('chat', 'home')],
   home: [],
+  preferences: [feature('preferences', 'chat'), feature('preferences', 'home'), feature('preferences', 'characters')],
 };
 
 const layerRules = {
