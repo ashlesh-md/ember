@@ -10,6 +10,7 @@ export interface KeyValueStorage {
 export const StorageKeys = {
   conversations: 'ember.conversations.v2',
   characters: 'ember.characters.v2',
+  charactersEtag: 'ember.characters.etag.v1',
   preferences: 'ember.preferences.v1',
 } as const;
 

@@ -3,6 +3,7 @@ import { Analytics, AnalyticsEvent } from '@/shared/domain/analytics';
 import { ConversationMap } from '../../domain/Conversation';
 import { ConnectionState, ReplyEvent, ReplyOptions, ReplyRequest } from '../../domain/ReplyEvent';
 import { ChatGateway, ConversationRepository, FeedbackGateway } from '../../domain/ports';
+import { SpeechInput, SpeechListener, SpeechOptions, SpeechPermission } from '../../domain/speech';
 
 /** Test doubles for the chat ports. Because every layer depends on interfaces, no mocking library is needed. */
 
@@ -100,7 +101,56 @@ export class RecordingAnalytics implements Analytics {
 export function extraDeps(options: ReplyOptions = { romance: true, country: 'IN', deviceId: 'device-test-1' }) {
   return {
     feedback: new FakeFeedbackGateway(),
+    speech: new FakeSpeechInput(),
     analytics: new RecordingAnalytics(),
     options: { current: () => options },
   };
+}
+
+/** A recogniser the test talks through: `say` delivers a transcript, `end` finishes the session. */
+export class FakeSpeechInput implements SpeechInput {
+  permission: SpeechPermission = 'granted';
+  readonly sessions: { options: SpeechOptions; listener: SpeechListener; stopped: boolean; aborted: boolean }[] = [];
+
+  isAvailable() {
+    return this.permission !== 'unavailable';
+  }
+
+  async requestPermission() {
+    return this.permission;
+  }
+
+  start(options: SpeechOptions, listener: SpeechListener) {
+    const session = { options, listener, stopped: false, aborted: false };
+    this.sessions.push(session);
+    return {
+      stop: () => {
+        session.stopped = true;
+      },
+      abort: () => {
+        session.aborted = true;
+      },
+    };
+  }
+
+  get current() {
+    const last = this.sessions[this.sessions.length - 1];
+    return last && !last.aborted ? last : undefined;
+  }
+
+  /** How many sessions are open (started and not aborted). */
+  get open() {
+    return this.sessions.filter((s) => !s.aborted).length;
+  }
+
+  say(text: string, final = false) {
+    this.current?.listener.onTranscript(text, final);
+  }
+
+  end() {
+    const session = this.current;
+    if (!session) return;
+    session.aborted = true;
+    session.listener.onEnd();
+  }
 }

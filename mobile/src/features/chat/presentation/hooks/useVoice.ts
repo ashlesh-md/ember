@@ -150,7 +150,10 @@ export function useVoice(messages: readonly ChatMessage[] | undefined, persona: 
     [say, stop],
   );
 
-  return { voiceEnabled: enabled, toggleVoice: toggle, speakingId, speakMessage, stopSpeaking: stop };
+  /** Whether an utterance is queued or playing right now (updated before React re-renders). */
+  const isSpeaking = useCallback(() => pending.current > 0, []);
+
+  return { voiceEnabled: enabled, toggleVoice: toggle, speakingId, speakMessage, stopSpeaking: stop, isSpeaking };
 }
 
 /** The persona's preferred voices first (enhanced quality wins), then any enhanced voice in the language. */

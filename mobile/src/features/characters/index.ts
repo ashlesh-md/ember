@@ -10,3 +10,11 @@ export { CharactersModuleProvider } from './presentation/CharactersModuleContext
 export { useCharacter, useCharacters } from './presentation/queries';
 export { voicePersonaFor } from './presentation/voicePersona';
 export type { VoicePersona } from './presentation/voicePersona';
+export {
+  homeSections,
+  isFiltering,
+  isNew,
+  search as searchCharacters,
+  tagsByPopularity,
+} from './domain/discovery';
+export type { DiscoveryFilter, HomeSections, RecentChat } from './domain/discovery';
