@@ -54,9 +54,9 @@ The category is under regulatory and press scrutiny over minors and mental healt
 | Date | Decision | Effect |
 |---|---|---|
 | 2026-12-12 | **Ember is a companion app**, not a coaching or learning utility. | The Unwinder is the primary persona. Learner use cases (lessons, corrections, progress tracking) are out of scope. Memory, voice and continuity matter most. Emotional wellbeing safeguards become requirements, not extras. |
+| 2026-12-12 | **No romantic or flirtatious characters.** Characters are friends, not partners. | No romantic or sexual roleplay, in built-in or user-made characters. Characters warmly redirect flirting. Lower App Store risk and a clearer brand against romance-focused competitors. |
 
 ## Open questions
 
 - Must the app open to under-18s eventually? If yes, the safety scope grows a lot.
-- Are romantic or flirtatious characters allowed at all? This is the biggest policy call for a companion app (App Store age rating, press and regulatory risk).
 - Will user-made characters be shareable publicly at launch, or private only?
