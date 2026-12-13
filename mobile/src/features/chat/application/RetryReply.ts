@@ -9,12 +9,12 @@ export class RetryReply {
     private readonly ids: IdGenerator,
   ) {}
 
-  execute(characterId: string, messageId: string): boolean {
+  execute(conversationId: string, messageId: string): boolean {
     const { state } = this.deps;
-    if (!canRetry(state.getConversation(characterId), messageId)) return false;
+    if (!canRetry(state.getConversation(conversationId), messageId)) return false;
     const requestId = this.ids.next('r_');
-    state.update(characterId, (c) => (c ? prepareRetry(c, messageId, requestId) : c));
-    requestReply(this.deps, characterId, requestId);
+    state.update(conversationId, (c) => (c ? prepareRetry(c, messageId, requestId) : c));
+    requestReply(this.deps, conversationId, requestId);
     return true;
   }
 }

@@ -1,19 +1,9 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, FlashListRef } from '@shopify/flash-list';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  AppState,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Character, tagLabel, useCharacter, voicePersonaFor } from '@/features/characters';
@@ -36,8 +26,9 @@ import { MessageBubble } from './components/MessageBubble';
 import { Orb } from '@/shared/ui/components/Orb';
 import { VoiceWave } from '@/shared/ui/components/VoiceWave';
 import { haptics } from '@/shared/ui/haptics';
-import { useChatActions, useConversation, useIsReplying } from './hooks/chat';
+import { useChatActions, useConversation, useConversationActions, useIsReplying } from './hooks/chat';
 import { useReplyHaptics } from './hooks/useReplyHaptics';
+import { useStickToBottom } from './hooks/useStickToBottom';
 import { useVoice } from './hooks/useVoice';
 import { speechLocale } from '@/shared/domain/language';
 import { useT } from '@/shared/i18n';
@@ -58,14 +49,29 @@ function useMinuteClock(): number {
 /** How long a report can be undone before it is sent (UX spec 3.2). */
 const REPORT_UNDO_MS = 5000;
 
-export function ChatScreen({ characterId }: { characterId: string }) {
+export function ChatScreen({ characterId, conversationId: requested }: { characterId: string; conversationId?: string }) {
   const t = useT();
   // Server state (TanStack Query): works for deep links too, since the query loads on demand.
   const { data: character, isPending } = useCharacter(characterId);
+
+  // Which chat with this character is open (PRD FR-7.1): the one asked for, else the latest, else a new one.
+  const { open } = useConversationActions();
+  const [conversationId, setConversationId] = useState<string>();
+  const current = useRef<string | undefined>(undefined);
   // Client state (Zustand): this conversation only.
-  const conversation = useConversation(characterId);
-  const busy = useIsReplying(characterId);
-  const actions = useChatActions(character);
+  const conversation = useConversation(conversationId);
+  const exists = conversation !== undefined;
+  useEffect(() => {
+    if (!character) return;
+    // Re-runs when the catalog refetches (fresh greeting language), another chat is asked for,
+    // or this one is deleted from the chat list (then the latest one opens instead).
+    const id = open(character, requested ?? current.current);
+    current.current = id;
+    setConversationId(id);
+  }, [character, requested, exists, open]);
+
+  const busy = useIsReplying(conversationId);
+  const actions = useChatActions(conversationId);
   const messages = conversation?.messages;
   useReplyHaptics(messages);
 
@@ -123,10 +129,6 @@ export function ChatScreen({ characterId }: { characterId: string }) {
     };
   }, [loop]);
 
-  useEffect(() => {
-    actions.start();
-  }, [actions]);
-
   const accent = character?.accentColor ?? colors.primary;
   const lastId = messages?.[messages.length - 1]?.id;
   const lastReplyId = messages?.findLast((m) => m.role === 'assistant')?.id;
@@ -153,6 +155,12 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   useBackHandler(editing !== null, () => setEditing(null));
   // The keyboard view measures itself against its parent, which sits below the header.
   const headerHeight = useHeaderHeight();
+  // Keeps the newest message in view through the keyboard opening and replies streaming in.
+  const { listRef, listProps, scrollToLatest } = useStickToBottom<FlashListRef<ChatMessage>>();
+  // Switching to another chat opens it at its latest message.
+  useEffect(() => {
+    if (conversationId) scrollToLatest();
+  }, [conversationId, scrollToLatest]);
   const closeActions = () => setActionsFor(null);
   const copy = (m: ChatMessage) => {
     closeActions();
@@ -224,6 +232,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   };
 
   const onSend = (text: string) => {
+    scrollToLatest();
     if (editing) {
       actions.edit(editing.messageId, text);
       setEditing(null);
@@ -281,13 +290,9 @@ export function ChatScreen({ characterId }: { characterId: string }) {
     toggleVoice();
   };
 
-  const confirmClear = () => {
-    haptics.warning();
-    if (Platform.OS === 'web') return actions.clear();
-    Alert.alert(t('chat.startOverTitle'), t('chat.startOverBody'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('chat.clearConfirm'), style: 'destructive', onPress: actions.clear },
-    ]);
+  const openChats = () => {
+    haptics.select();
+    router.push({ pathname: '/chats', params: { characterId } });
   };
 
   if (!character) {
@@ -356,13 +361,13 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                   <Text style={styles.chipText}>✦</Text>
                 </Pressable>
                 <Pressable
-                  onPress={confirmClear}
+                  onPress={openChats}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={t('chat.clear')}
+                  accessibilityLabel={t('chats.withName', { name: character.name })}
                   style={styles.chip}
                 >
-                  <Text style={styles.chipText}>↺</Text>
+                  <Text style={styles.chipText}>☰</Text>
                 </Pressable>
               </View>
             ),
@@ -371,6 +376,8 @@ export function ChatScreen({ characterId }: { characterId: string }) {
         <ConnectionBanner />
         <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={headerHeight}>
           <FlashList
+            ref={listRef}
+            {...listProps}
             data={messages ?? []}
             renderItem={renderItem}
             keyExtractor={(m) => m.id}
@@ -384,11 +391,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                 />
               ) : null
             }
-            maintainVisibleContentPosition={{
-              startRenderingFromBottom: true,
-              autoscrollToBottomThreshold: 0.2,
-              animateAutoScrollToBottom: true,
-            }}
+            maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
             contentContainerStyle={styles.listContent}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"

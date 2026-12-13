@@ -105,7 +105,7 @@ module.exports = defineConfig([
     rules: {
       'react/jsx-no-literals': [
         'error',
-        { noStrings: false, ignoreProps: true, allowedStrings: ['Ember', '·', '!', '✓', '✕', '✦', '↺', '↑', '▍', '⌕', '⚙︎', '/', '…', '‹', '›', '+', '−', '×', '.', ' '], },
+        { noStrings: false, ignoreProps: true, allowedStrings: ['Ember', '·', '!', '✓', '✕', '✦', '☰', '⋯', '↑', '▍', '⌕', '⚙︎', '/', '…', '‹', '›', '+', '−', '×', '.', ' '], },
       ],
     },
   },

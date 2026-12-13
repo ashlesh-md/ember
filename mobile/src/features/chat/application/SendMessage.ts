@@ -14,16 +14,16 @@ export class SendMessage {
     private readonly analytics: Analytics,
   ) {}
 
-  execute(characterId: string, rawText: string): SendResult {
+  execute(conversationId: string, rawText: string): SendResult {
     const text = normaliseUserText(rawText);
     if (!text) return 'empty';
     const { state } = this.deps;
-    const convo = state.getConversation(characterId);
+    const convo = state.getConversation(conversationId);
     if (!convo) return 'no_conversation';
     if (hasReplyInFlight(convo)) return 'busy'; // one reply at a time per conversation
 
     const requestId = this.ids.next('r_');
-    state.update(characterId, (c) =>
+    state.update(conversationId, (c) =>
       c
         ? addUserTurn(c, {
             text,
@@ -34,8 +34,8 @@ export class SendMessage {
           })
         : c,
     );
-    requestReply(this.deps, characterId, requestId);
-    this.analytics.track({ name: 'message_sent', characterId });
+    requestReply(this.deps, conversationId, requestId);
+    this.analytics.track({ name: 'message_sent', characterId: convo.characterId });
     return 'sent';
   }
 }

@@ -13,7 +13,7 @@ import {
 } from '../domain/conversationRules';
 
 const base = () =>
-  addUserTurn(createConversation('nova', 'Hello traveller', 'm0', 0), {
+  addUserTurn(createConversation('c', 'nova', 'Hello traveller', 'm0', 0), {
     text: 'Hi Nova',
     requestId: 'r1',
     userMessageId: 'm1',
@@ -67,7 +67,11 @@ describe('conversation rules (domain)', () => {
 
   it('fails replies and allows retrying only the latest one', () => {
     let c = applyReplyEvent(base(), {
-      kind: 'failed', requestId: 'r1', code: 'rate_limited', message: 'Slow down', retryable: true,
+      kind: 'failed',
+      requestId: 'r1',
+      code: 'rate_limited',
+      message: 'Slow down',
+      retryable: true,
     });
     expect(reply(c)).toMatchObject({ status: 'error', error: { message: 'Slow down', retryable: true } });
     expect(canRetry(c, 'm2')).toBe(true);

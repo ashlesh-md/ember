@@ -23,12 +23,14 @@ export class SyncReplyStream {
     if (this.subscriptions.length === 0) {
       this.subscriptions = [
         this.gateway.onEvent((event) => {
-          const characterId = this.pending.characterFor(event.requestId);
-          if (!characterId) return; // cancelled locally, or not ours
-          this.state.update(characterId, (c) => (c ? applyReplyEvent(c, event) : c));
+          const conversationId = this.pending.conversationFor(event.requestId);
+          if (!conversationId) return; // cancelled locally, or not ours
+          this.state.update(conversationId, (c) => (c ? applyReplyEvent(c, event) : c));
+          if (event.kind === 'completed' || event.kind === 'failed') this.pending.remove(event.requestId);
+          const characterId = this.state.getConversation(conversationId)?.characterId;
+          if (!characterId) return; // deleted while the reply streamed
           if (event.kind === 'crisis') this.analytics.track({ name: 'safety_crisis_card_shown', characterId });
           if (event.kind === 'failed') this.analytics.track({ name: 'reply_failed', characterId, code: event.code });
-          if (event.kind === 'completed' || event.kind === 'failed') this.pending.remove(event.requestId);
         }),
         this.gateway.onConnectionChange((connection) => {
           this.state.setConnection(connection);
@@ -54,8 +56,8 @@ export class SyncReplyStream {
     if (this.pending.size === 0) return;
     this.pending
       .drain()
-      .forEach((characterId) =>
-        this.state.update(characterId, (c) => (c ? failInFlight(c, 'Connection lost.', 'connection_lost') : c)),
+      .forEach((conversationId) =>
+        this.state.update(conversationId, (c) => (c ? failInFlight(c, 'Connection lost.', 'connection_lost') : c)),
       );
   }
 }

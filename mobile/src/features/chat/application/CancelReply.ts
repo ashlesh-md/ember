@@ -10,11 +10,11 @@ export class CancelReply {
     private readonly pending: PendingReplies,
   ) {}
 
-  execute(characterId: string): void {
-    const requestId = activeRequestId(this.state.getConversation(characterId));
+  execute(conversationId: string): void {
+    const requestId = activeRequestId(this.state.getConversation(conversationId));
     if (!requestId) return;
     this.pending.remove(requestId);
     this.gateway.cancelReply(requestId);
-    this.state.update(characterId, (c) => (c ? cancelReply(c, requestId) : c));
+    this.state.update(conversationId, (c) => (c ? cancelReply(c, requestId) : c));
   }
 }

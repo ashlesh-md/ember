@@ -11,8 +11,15 @@ import { ReplyEvent } from './ReplyEvent';
 
 export const DEFAULT_HISTORY_WINDOW = 30;
 
-export function createConversation(characterId: string, greeting: string, messageId: string, now: number): Conversation {
+export function createConversation(
+  id: string,
+  characterId: string,
+  greeting: string,
+  messageId: string,
+  now: number,
+): Conversation {
   return {
+    id,
     characterId,
     updatedAt: now,
     messages: [{ id: messageId, role: 'assistant', text: greeting, createdAt: now, status: 'done' }],

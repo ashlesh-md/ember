@@ -49,10 +49,14 @@ export interface ChatMessage {
   readonly safety?: SafetyNotice;
 }
 
+/** One chat with a character. A character can have many (PRD FR-7.1). */
 export interface Conversation {
+  readonly id: string;
   readonly characterId: string;
   readonly messages: readonly ChatMessage[];
   readonly updatedAt: number;
+  /** Pinned chats sort first in the chat list (PRD FR-7.3). */
+  readonly pinned?: boolean;
 }
 
 /** One turn of context sent to the model. */
@@ -61,6 +65,7 @@ export interface ChatTurn {
   readonly content: string;
 }
 
+/** Every chat, keyed by conversation id. */
 export type ConversationMap = Readonly<Record<string, Conversation>>;
 
 export function isInFlight(m: ChatMessage): boolean {

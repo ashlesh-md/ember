@@ -29,9 +29,10 @@ export interface ChatGateway {
 
 /** Application state the use cases read and write (implemented by the UI state store). */
 export interface ChatStateStore {
-  getConversation(characterId: string): Conversation | undefined;
+  getConversation(conversationId: string): Conversation | undefined;
   getAll(): ConversationMap;
-  update(characterId: string, fn: (c: Conversation | undefined) => Conversation | undefined): void;
+  /** Return undefined from `fn` to delete the conversation. */
+  update(conversationId: string, fn: (c: Conversation | undefined) => Conversation | undefined): void;
   /** Merge restored conversations under any created since launch. */
   restore(conversations: ConversationMap): void;
   setConnection(state: ConnectionState): void;
