@@ -52,6 +52,7 @@ export class WebSocketChatGateway implements ChatGateway {
       character_id: characterId,
       messages: history.map((t) => ({ role: t.role, content: t.content })),
       romance: options.romance,
+      ...(options.language ? { lang: options.language } : {}),
       ...(options.country ? { country: options.country } : {}),
       ...(options.deviceId ? { device_id: options.deviceId } : {}),
     });

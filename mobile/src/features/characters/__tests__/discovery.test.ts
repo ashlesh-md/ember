@@ -8,6 +8,7 @@ import {
   NEW_FOR_MS,
   normalise,
   search,
+  tagLabelsOf,
   tagsByPopularity,
 } from '../domain/discovery';
 
@@ -22,6 +23,7 @@ const make = (id: string, over: Partial<Character> = {}): Character => ({
   accentColor: '#9B7BFF',
   greeting: 'Hi',
   tags: [],
+  tagLabels: {},
   addedAt: NOW - 100 * DAY,
   ...over,
 });
@@ -64,7 +66,14 @@ describe('search', () => {
 describe('tagsByPopularity', () => {
   it('orders by how many characters use a tag, then alphabetically', () => {
     expect(tagsByPopularity(all)).toEqual([
-      'adventure', 'comforting', 'games', 'learning', 'mentor', 'sci-fi', 'travel', 'wellness',
+      'adventure',
+      'comforting',
+      'games',
+      'learning',
+      'mentor',
+      'sci-fi',
+      'travel',
+      'wellness',
     ]);
     expect(tagsByPopularity([])).toEqual([]);
   });
@@ -82,11 +91,15 @@ describe('isNew', () => {
 
 describe('homeSections', () => {
   it('shows recent chats, then new characters, then everyone else, each once', () => {
-    const sections = homeSections(all, [
-      { characterId: 'sage', at: 5 },
-      { characterId: 'mira', at: 9 },
-      { characterId: 'gone', at: 10 }, // no longer in the catalog
-    ], NOW);
+    const sections = homeSections(
+      all,
+      [
+        { characterId: 'sage', at: 5 },
+        { characterId: 'mira', at: 9 },
+        { characterId: 'gone', at: 10 }, // no longer in the catalog
+      ],
+      NOW,
+    );
     expect(sections.continueChatting.map((c) => c.id)).toEqual(['mira', 'sage']);
     expect(sections.newest.map((c) => c.id)).toEqual(['juno']); // mira is already in "continue"
     expect(sections.others.map((c) => c.id)).toEqual(['nova', 'pixel']);
@@ -103,5 +116,18 @@ describe('homeSections', () => {
 
   it('orders new characters newest first', () => {
     expect(homeSections(all, [], NOW).newest.map((c) => c.id)).toEqual(['juno', 'mira']);
+  });
+});
+
+describe('translated tags (FR-12.1)', () => {
+  const hindiSage = make('sage', { tags: ['wellness', 'mentor'], tagLabels: { wellness: 'सेहत' } });
+
+  it('finds a character by a tag label, and still filters by the id', () => {
+    expect(search([nova, hindiSage], { text: 'सेहत', tag: null }).map((c) => c.id)).toEqual(['sage']);
+    expect(search([nova, hindiSage], { text: '', tag: 'wellness' }).map((c) => c.id)).toEqual(['sage']);
+  });
+
+  it('labels each tag once, falling back to the id', () => {
+    expect(tagLabelsOf([hindiSage, sage])).toEqual({ wellness: 'सेहत', mentor: 'mentor' });
   });
 });

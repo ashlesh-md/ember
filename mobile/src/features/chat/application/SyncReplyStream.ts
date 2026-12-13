@@ -52,8 +52,10 @@ export class SyncReplyStream {
   /** The server abandons generations when the socket drops: offer retry instead of a frozen bubble. */
   private failPending(): void {
     if (this.pending.size === 0) return;
-    this.pending.drain().forEach((characterId) =>
-      this.state.update(characterId, (c) => (c ? failInFlight(c, 'Connection lost.') : c)),
-    );
+    this.pending
+      .drain()
+      .forEach((characterId) =>
+        this.state.update(characterId, (c) => (c ? failInFlight(c, 'Connection lost.', 'connection_lost') : c)),
+      );
   }
 }

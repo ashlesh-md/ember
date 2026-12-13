@@ -1,5 +1,6 @@
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
+import { useT } from '@/shared/i18n';
 import { spacing } from '@/shared/ui/theme';
 
 import { InfoCard, shared } from './ui';
@@ -8,18 +9,15 @@ export const HELPLINE_DIRECTORY = 'https://findahelpline.com';
 
 /** PRD FR-1.10: what Ember is, in plain words. Used in onboarding and settings. */
 export function WhatEmberIs() {
+  const t = useT();
   return (
     <View style={styles.list}>
-      <InfoCard title="Characters are AI">
-        Every character in Ember is an AI. They’re here to keep you company, but they aren’t people.
-      </InfoCard>
-      <InfoCard title="They can be wrong, and they’re not therapists">
-        Characters can make mistakes and can’t give medical, legal or financial advice.
-      </InfoCard>
-      <InfoCard title="Real help is one tap away">
-        If you’re struggling, talking to someone you trust or a helpline can help.{' '}
+      <InfoCard title={t('about.aiTitle')}>{t('about.aiBody')}</InfoCard>
+      <InfoCard title={t('about.wrongTitle')}>{t('about.wrongBody')}</InfoCard>
+      <InfoCard title={t('about.helpTitle')}>
+        {t('about.helpBody')}{' '}
         <Text style={shared.link} accessibilityRole="link" onPress={() => void Linking.openURL(HELPLINE_DIRECTORY)}>
-          Find a helpline
+          {t('common.findHelpline')}
         </Text>
       </InfoCard>
     </View>

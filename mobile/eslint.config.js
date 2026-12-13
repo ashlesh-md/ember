@@ -96,4 +96,17 @@ module.exports = defineConfig([
   restrict(['src/shared/ui/**'], [SHARED_KERNEL, ...layerRules.presentation]),
 
   restrict(['src/core/**', 'src/app/**'], [FEATURE_INTERNALS]),
+
+  // TRD TR-33: every word the user reads comes from the translations in shared/i18n.
+  // The brand name, symbols and punctuation read the same in every language.
+  {
+    files: ['src/**/*.tsx'],
+    ignores: ['src/**/__tests__/**'],
+    rules: {
+      'react/jsx-no-literals': [
+        'error',
+        { noStrings: false, ignoreProps: true, allowedStrings: ['Ember', '·', '!', '✓', '✕', '✦', '↺', '↑', '▍', '⌕', '⚙︎', '/', '…', '‹', '›', '+', '−', '×', '.', ' '], },
+      ],
+    },
+  },
 ]);

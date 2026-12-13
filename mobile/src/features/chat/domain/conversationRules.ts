@@ -19,6 +19,16 @@ export function createConversation(characterId: string, greeting: string, messag
   };
 }
 
+/**
+ * A chat the user hasn't written in yet holds only the greeting: show it in the
+ * catalog's current language. Once they reply, the conversation is history and stays.
+ */
+export function refreshGreeting(convo: Conversation, greeting: string): Conversation {
+  const [only, ...rest] = convo.messages;
+  if (rest.length || !only || only.role !== 'assistant' || only.status !== 'done' || only.text === greeting) return convo;
+  return { ...convo, messages: [{ ...only, text: greeting }] };
+}
+
 export function hasReplyInFlight(convo: Conversation | undefined): boolean {
   return !!convo?.messages.some(isInFlight);
 }
@@ -112,11 +122,13 @@ export function cancelReply(convo: Conversation, requestId: string): Conversatio
 }
 
 /** Every in-flight reply becomes a retryable error (connection lost, app restarted). */
-export function failInFlight(convo: Conversation, message: string): Conversation {
+export function failInFlight(convo: Conversation, message: string, code?: string): Conversation {
   if (!convo.messages.some(isInFlight)) return convo;
   return {
     ...convo,
-    messages: convo.messages.map((m) => (isInFlight(m) ? { ...m, status: 'error', error: { message, retryable: true } } : m)),
+    messages: convo.messages.map((m) =>
+      isInFlight(m) ? { ...m, status: 'error', error: { message, retryable: true, ...(code ? { code } : {}) } } : m,
+    ),
   };
 }
 
@@ -161,8 +173,14 @@ export function canRegenerate(convo: Conversation | undefined, messageId: string
   if (!convo || hasReplyInFlight(convo)) return false;
   const last = convo.messages[convo.messages.length - 1];
   const hasUserTurn = convo.messages.some((m) => m.role === 'user');
-  return !!last && last.id === messageId && last.role === 'assistant' && hasUserTurn
-    && (last.status === 'done' || last.status === 'cancelled') && !last.reported;
+  return (
+    !!last &&
+    last.id === messageId &&
+    last.role === 'assistant' &&
+    hasUserTurn &&
+    (last.status === 'done' || last.status === 'cancelled') &&
+    !last.reported
+  );
 }
 
 /** Keep the current text as a version and stream a new one into the same bubble. */

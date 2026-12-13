@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
 
+import { t } from '@/shared/i18n';
+
 import { SpeechInput, SpeechPermission, SpeechSession } from '../../domain/speech';
 
 /** A press shorter than this is a tap, not a hold: show how to use the button instead. */
@@ -84,11 +86,11 @@ export function useDictation(speech: SpeechInput | undefined, lang: string, onTe
 /** Denied: typing still works, and Settings is one tap away (FR-5.4). */
 export function explainDenied(permission: SpeechPermission) {
   if (permission === 'unavailable') {
-    Alert.alert('Voice input unavailable', 'Speech recognition isn’t available on this device right now. You can keep typing.');
+    Alert.alert(t('voice.unavailableTitle'), t('voice.unavailableBody'));
     return;
   }
-  Alert.alert('Microphone is off', 'To talk instead of typing, allow the microphone and speech recognition for Ember in Settings.', [
-    { text: 'Not now', style: 'cancel' },
-    { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+  Alert.alert(t('voice.micOffTitle'), t('voice.micOffBody'), [
+    { text: t('voice.notNow'), style: 'cancel' },
+    { text: t('voice.openSettings'), onPress: () => void Linking.openSettings() },
   ]);
 }

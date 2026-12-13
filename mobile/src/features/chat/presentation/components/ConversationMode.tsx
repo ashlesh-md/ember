@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
 import { Orb } from '@/shared/ui/components/Orb';
 import { VoiceWave } from '@/shared/ui/components/VoiceWave';
+import { t, useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
@@ -28,16 +29,16 @@ export function phaseLabel({ phase, notice, transcript }: ConversationState): {
   switch (phase) {
     case 'listening':
       return transcript
-        ? { title: 'Listening…', hint: 'Pause to send, or tap the orb' }
-        : { title: 'Listening…', hint: 'Say something' };
+        ? { title: t('voice.listening'), hint: t('voice.pauseToSend') }
+        : { title: t('voice.listening'), hint: t('voice.saySomething') };
     case 'thinking':
-      return { title: 'Thinking…', hint: 'Tap the orb to cancel' };
+      return { title: t('voice.thinking'), hint: t('voice.tapToCancel') };
     case 'speaking':
-      return { title: 'Speaking', hint: 'Talk or tap the orb to interrupt' };
+      return { title: t('voice.speaking'), hint: t('voice.tapToInterrupt') };
     case 'paused':
       return {
-        title: 'Paused',
-        hint: notice === 'interrupted' ? 'The audio was interrupted. Tap the orb to carry on' : 'Tap the orb to keep talking',
+        title: t('voice.paused'),
+        hint: notice === 'interrupted' ? t('voice.interrupted') : t('voice.tapToResume'),
       };
     default:
       return { title: '', hint: '' };
@@ -50,6 +51,7 @@ export function phaseLabel({ phase, notice, transcript }: ConversationState): {
  * or resume; End goes back to the chat, where the whole exchange is kept.
  */
 export function ConversationMode({ state, name, emoji, accent, replyText, onTap, onClose }: Props) {
+  const tr = useT(); // subscribes to language changes; phaseLabel reads the same translations
   const { phase, transcript } = state;
   const { title, hint } = phaseLabel(state);
   const live = phase === 'listening' || phase === 'speaking';
@@ -63,7 +65,7 @@ export function ConversationMode({ state, name, emoji, accent, replyText, onTap,
           <View style={styles.top}>
             <View>
               <Text style={styles.name}>{name}</Text>
-              <Text style={styles.caption}>Voice conversation</Text>
+              <Text style={styles.caption}>{tr('voice.title')}</Text>
             </View>
             <Pressable
               onPress={() => {
@@ -73,9 +75,9 @@ export function ConversationMode({ state, name, emoji, accent, replyText, onTap,
               hitSlop={10}
               style={styles.end}
               accessibilityRole="button"
-              accessibilityLabel="End voice conversation"
+              accessibilityLabel={tr('voice.endLabel')}
             >
-              <Text style={styles.endText}>End</Text>
+              <Text style={styles.endText}>{tr('voice.end')}</Text>
             </Pressable>
           </View>
 

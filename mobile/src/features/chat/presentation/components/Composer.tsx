@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { VoiceWave } from '@/shared/ui/components/VoiceWave';
+import { useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, darken, font, lighten, mix, motion, readableOn, spacing, withAlpha } from '@/shared/ui/theme';
 
@@ -64,6 +65,7 @@ export function Composer({
   speechLang = 'en-US',
   onConversation,
 }: Props) {
+  const t = useT();
   const [text, setText] = useState('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -79,11 +81,12 @@ export function Composer({
     void dictation.begin();
   };
 
-  // Starting an edit puts the old text in the field (adjusting state during render, not in an effect).
+  // Starting an edit puts the old text in the field; ending one any way (✕, Android back) empties it.
+  // Adjusting state during render, not in an effect.
   const [seenEdit, setSeenEdit] = useState(editing);
   if (editing !== seenEdit) {
     setSeenEdit(editing);
-    if (editing) setText(editing.text);
+    setText(editing ? editing.text : '');
   }
   useEffect(() => {
     if (editing) input.current?.focus();
@@ -168,8 +171,8 @@ export function Composer({
       />
       {editing ? (
         <View style={styles.editing}>
-          <Text style={[styles.editingText, { color: accent }]}>Editing your message</Text>
-          <Pressable onPress={cancelEdit} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel editing">
+          <Text style={[styles.editingText, { color: accent }]}>{t('composer.editing')}</Text>
+          <Pressable onPress={cancelEdit} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('composer.cancelEdit')}>
             <Text style={styles.editingClose}>✕</Text>
           </Pressable>
         </View>
@@ -190,8 +193,8 @@ export function Composer({
               },
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Start a voice conversation"
-            accessibilityHint="Talk hands-free: it listens, replies out loud, then listens again"
+            accessibilityLabel={t('composer.talk')}
+            accessibilityHint={t('composer.talkHint')}
           >
             <VoiceWave color={accent} active={false} height={16} />
           </Pressable>
@@ -214,7 +217,15 @@ export function Composer({
             onContentSizeChange={(e) =>
               setInputHeight(Math.min(MAX_INPUT, Math.max(MIN_INPUT, Math.round(e.nativeEvent.contentSize.height))))
             }
-            placeholder={busy ? 'Replying…' : listening ? 'Listening…' : dictation.hint ? 'Hold the mic to talk' : 'Message'}
+            placeholder={
+              busy
+                ? t('composer.replying')
+                : listening
+                  ? t('composer.listening')
+                  : dictation.hint
+                    ? t('composer.holdMic')
+                    : t('composer.message')
+            }
             placeholderTextColor={colors.textFaint}
             selectionColor={accent}
             cursorColor={accent}
@@ -237,7 +248,7 @@ export function Composer({
                   }
                 : undefined
             }
-            accessibilityLabel="Message"
+            accessibilityLabel={t('composer.message')}
           />
 
           <View style={styles.buttonSlot}>
@@ -249,8 +260,8 @@ export function Composer({
                 hitSlop={8}
                 style={[styles.button, buttonStyle]}
                 accessibilityRole="button"
-                accessibilityLabel="Hold to talk"
-                accessibilityHint="Speak while holding; your words appear in the message field"
+                accessibilityLabel={t('composer.holdToTalk')}
+                accessibilityHint={t('composer.holdToTalkHint')}
                 accessibilityState={{ busy: listening }}
               >
                 <LinearGradient
@@ -279,7 +290,7 @@ export function Composer({
                   },
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={busy ? 'Stop reply' : 'Send message'}
+                accessibilityLabel={busy ? t('composer.stop') : t('composer.send')}
                 accessibilityState={{ disabled: !busy && !canSend }}
               >
                 {busy ? (

@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { AppProviders } from '@/core/AppProviders';
 import { useChatHydrated, useChatLifecycle } from '@/features/chat';
 import { MinorScreen, OnboardingScreen, useEntryGate } from '@/features/preferences';
+import { useT } from '@/shared/i18n';
 import { colors } from '@/shared/ui/theme';
 
 /** Routes are thin: they only compose feature screens. */
@@ -21,6 +22,7 @@ function RootNavigator() {
   useChatLifecycle();
   const hydrated = useChatHydrated();
   const gate = useEntryGate();
+  const t = useT();
 
   if (!hydrated || gate === 'loading') {
     return (
@@ -47,8 +49,8 @@ function RootNavigator() {
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[characterId]" options={{ title: '' }} />
-      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-      <Stack.Screen name="memory/[characterId]" options={{ title: 'Memory' }} />
+      <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
+      <Stack.Screen name="memory/[characterId]" options={{ title: t('nav.memory') }} />
     </Stack>
   );
 }

@@ -27,10 +27,12 @@ import {
   homeSections,
   isFiltering,
   searchCharacters,
+  tagLabelsOf,
   tagsByPopularity,
   useCharacters,
 } from '@/features/characters';
 import { ConnectionBanner, LiveIndicator, useLastMessagePreview, useRecentChats } from '@/features/chat';
+import { errorText, Translate, useT } from '@/shared/i18n';
 import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, font, radius, readableOn, spacing } from '@/shared/ui/theme';
@@ -48,6 +50,7 @@ function buildRows(
   filter: DiscoveryFilter,
   recent: ReturnType<typeof useRecentChats>,
   now: number,
+  t: Translate,
 ): Row[] {
   const cards = (list: readonly Character[], prefix: string, from: number): Row[] =>
     list.map((character, i) => ({
@@ -60,12 +63,14 @@ function buildRows(
   if (isFiltering(filter)) {
     const found = searchCharacters(characters, filter);
     if (found.length === 0) {
-      const what = filter.text.trim() ? `“${filter.text.trim()}”` : `#${filter.tag}`;
+      const query = filter.text.trim();
       return [
         {
           kind: 'empty',
           key: 'empty',
-          text: `No characters match ${what}. Try another word or tag.`,
+          text: query
+            ? t('home.noMatchSearch', { query })
+            : t('home.noMatchTag', { tag: filter.tag ? (tagLabelsOf(characters)[filter.tag] ?? filter.tag) : '' }),
         },
       ];
     }
@@ -73,7 +78,7 @@ function buildRows(
       {
         kind: 'section',
         key: 's:results',
-        title: found.length === 1 ? '1 character' : `${found.length} characters`,
+        title: t('home.results', { count: found.length }),
       },
       ...cards(found, 'r', 0),
     ];
@@ -87,9 +92,9 @@ function buildRows(
     rows.push({ kind: 'section', key: `s:${prefix}`, title }, ...cards(list, prefix, index));
     index += list.length;
   };
-  add('Continue chatting', continueChatting, 'continue');
-  add('New', newest, 'new');
-  add(continueChatting.length || newest.length ? 'More characters' : 'Characters', others, 'all');
+  add(t('home.continueChatting'), continueChatting, 'continue');
+  add(t('home.new'), newest, 'new');
+  add(continueChatting.length || newest.length ? t('home.moreCharacters') : t('home.characters'), others, 'all');
   return rows;
 }
 
@@ -102,6 +107,7 @@ export function HomeScreen() {
   const router = useRouter();
   const { data: characters = [], isPending, isError, error, isRefetching, refetch } = useCharacters();
   const recent = useRecentChats();
+  const t = useT();
   const [filter, setFilter] = useState<DiscoveryFilter>({
     text: '',
     tag: null,
@@ -111,7 +117,8 @@ export function HomeScreen() {
   const scrollY = useSharedValue(0);
 
   const tags = useMemo(() => tagsByPopularity(characters), [characters]);
-  const rows = useMemo(() => buildRows(characters, filter, recent, now), [characters, filter, recent, now]);
+  const tagLabels = useMemo(() => tagLabelsOf(characters), [characters]);
+  const rows = useMemo(() => buildRows(characters, filter, recent, now, t), [characters, filter, recent, now, t]);
 
   const openChat = useCallback(
     (id: string) => {
@@ -200,24 +207,24 @@ export function HomeScreen() {
                         }}
                         hitSlop={8}
                         accessibilityRole="button"
-                        accessibilityLabel="Settings"
+                        accessibilityLabel={t('home.settings')}
                         style={styles.settings}
                       >
                         <Text style={styles.settingsIcon}>⚙︎</Text>
                       </Pressable>
                     </View>
                   </View>
-                  <Text style={styles.subtitle}>Characters that talk back, in real time.</Text>
+                  <Text style={styles.subtitle}>{t('home.subtitle')}</Text>
                 </Animated.View>
-                {characters.length > 0 ? <Discovery tags={tags} filter={filter} onChange={setFilter} /> : null}
+                {characters.length > 0 ? <Discovery tags={tags} labels={tagLabels} filter={filter} onChange={setFilter} /> : null}
               </View>
             }
             ListEmptyComponent={
               isError ? (
                 <View style={styles.empty}>
-                  <Text style={styles.errorText}>{error.message}</Text>
+                  <Text style={styles.errorText}>{errorText(error)}</Text>
                   <Pressable onPress={refresh} style={styles.retry} accessibilityRole="button">
-                    <Text style={styles.retryText}>Try again</Text>
+                    <Text style={styles.retryText}>{t('common.tryAgain')}</Text>
                   </Pressable>
                 </View>
               ) : isPending ? (
@@ -234,13 +241,16 @@ export function HomeScreen() {
 /** Search box and tag chips. The chips scroll sideways; the selected one is filled. */
 function Discovery({
   tags,
+  labels,
   filter,
   onChange,
 }: {
   tags: readonly string[];
+  labels: Readonly<Record<string, string>>;
   filter: DiscoveryFilter;
   onChange: (filter: DiscoveryFilter) => void;
 }) {
+  const t = useT();
   const pick = (tag: string | null) => {
     haptics.select();
     Keyboard.dismiss();
@@ -255,7 +265,7 @@ function Discovery({
         <TextInput
           value={filter.text}
           onChangeText={(text) => onChange({ ...filter, text })}
-          placeholder="Search characters"
+          placeholder={t('home.search')}
           placeholderTextColor={colors.textFaint}
           style={styles.searchInput}
           returnKeyType="search"
@@ -263,14 +273,14 @@ function Discovery({
           autoCapitalize="none"
           clearButtonMode="never"
           maxLength={60}
-          accessibilityLabel="Search characters"
+          accessibilityLabel={t('home.search')}
         />
         {filter.text ? (
           <Pressable
             onPress={() => onChange({ ...filter, text: '' })}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Clear search"
+            accessibilityLabel={t('home.clearSearch')}
           >
             <Text style={styles.clear}>✕</Text>
           </Pressable>
@@ -282,22 +292,28 @@ function Discovery({
         contentContainerStyle={styles.chips}
         keyboardShouldPersistTaps="handled"
       >
-        <Chip label="All" selected={filter.tag === null} onPress={() => pick(null)} />
+        <Chip label={t('home.all')} a11y={t('home.allCharacters')} selected={filter.tag === null} onPress={() => pick(null)} />
         {tags.map((tag) => (
-          <Chip key={tag} label={`#${tag}`} selected={filter.tag === tag} onPress={() => pick(tag)} />
+          <Chip
+            key={tag}
+            label={`#${labels[tag] ?? tag}`}
+            a11y={t('home.filterBy', { tag: labels[tag] ?? tag })}
+            selected={filter.tag === tag}
+            onPress={() => pick(tag)}
+          />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+function Chip({ label, a11y, selected, onPress }: { label: string; a11y: string; selected: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={label === 'All' ? 'All characters' : `Filter by ${label.slice(1)}`}
+      accessibilityLabel={a11y}
       style={[styles.chip, selected && styles.chipSelected]}
     >
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>

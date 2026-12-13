@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, font, radius, spacing } from '@/shared/ui/theme';
 
@@ -14,6 +15,7 @@ const HOLD_SECONDS = 5;
  * The chat stays usable underneath; the card just makes help one tap away.
  */
 export function CrisisCard({ notice, onAcknowledge }: { notice: SafetyNotice; onAcknowledge: () => void }) {
+  const t = useT();
   const [remaining, setRemaining] = useState(HOLD_SECONDS);
 
   useEffect(() => {
@@ -25,15 +27,15 @@ export function CrisisCard({ notice, onAcknowledge }: { notice: SafetyNotice; on
   if (notice.acknowledged) {
     return (
       <Text style={styles.collapsed} onPress={() => void openFirst(notice)} accessibilityRole="link">
-        Need to talk to someone? Helplines are here any time.
+        {t('crisis.collapsed')}
       </Text>
     );
   }
 
   return (
     <View style={styles.card} accessibilityLiveRegion="assertive" accessibilityRole="alert">
-      <Text style={styles.title}>It sounds like things are really hard right now.</Text>
-      <Text style={styles.body}>You don’t have to go through this alone. Talking to someone can help.</Text>
+      <Text style={styles.title}>{t('crisis.title')}</Text>
+      <Text style={styles.body}>{t('crisis.body')}</Text>
       {notice.helplines.map((h) => (
         <Pressable
           key={h.name}
@@ -42,11 +44,11 @@ export function CrisisCard({ notice, onAcknowledge }: { notice: SafetyNotice; on
             void open(h);
           }}
           accessibilityRole={h.phone ? 'button' : 'link'}
-          accessibilityLabel={h.phone ? `Call ${h.name}, ${h.phone}` : h.name}
+          accessibilityLabel={h.phone ? t('crisis.call', { name: h.name, phone: h.phone }) : h.name}
           style={({ pressed }) => [styles.line, pressed && styles.linePressed]}
         >
           <Text style={styles.lineName}>{h.name}</Text>
-          {h.phone ? <Text style={styles.linePhone}>{h.phone}</Text> : <Text style={styles.linePhone}>Open ›</Text>}
+          {h.phone ? <Text style={styles.linePhone}>{h.phone}</Text> : <Text style={styles.linePhone}>{t('crisis.open')}</Text>}
         </Pressable>
       ))}
       <Pressable
@@ -57,10 +59,12 @@ export function CrisisCard({ notice, onAcknowledge }: { notice: SafetyNotice; on
         disabled={remaining > 0}
         accessibilityRole="button"
         accessibilityState={{ disabled: remaining > 0 }}
-        accessibilityLabel={remaining > 0 ? `I'm safe for now, available in ${remaining} seconds` : "I'm safe for now"}
+        accessibilityLabel={remaining > 0 ? t('crisis.safeIn', { seconds: remaining }) : t('crisis.safe')}
         style={[styles.safe, remaining > 0 && styles.safeWaiting]}
       >
-        <Text style={styles.safeText}>{remaining > 0 ? `I'm safe for now (${remaining})` : "I'm safe for now"}</Text>
+        <Text style={styles.safeText}>
+          {remaining > 0 ? t('crisis.safeCountdown', { seconds: remaining }) : t('crisis.safe')}
+        </Text>
       </Pressable>
     </View>
   );
@@ -102,7 +106,14 @@ const styles = StyleSheet.create({
   linePressed: { backgroundColor: colors.border },
   lineName: { ...font.body, color: colors.text, fontWeight: '600', flexShrink: 1 },
   linePhone: { ...font.heading, color: colors.success },
-  safe: { alignSelf: 'flex-start', paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderBright },
+  safe: {
+    alignSelf: 'flex-start',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderBright,
+  },
   safeWaiting: { opacity: 0.5 },
   safeText: { ...font.caption, color: colors.text, fontWeight: '600' },
   collapsed: { ...font.caption, color: colors.textMuted, marginTop: 6, textDecorationLine: 'underline' },

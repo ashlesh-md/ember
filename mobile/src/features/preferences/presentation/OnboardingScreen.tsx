@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuroraBackground } from '@/shared/ui/components/AuroraBackground';
 import { Orb } from '@/shared/ui/components/Orb';
 import { haptics } from '@/shared/ui/haptics';
+import { useT } from '@/shared/i18n';
 import { Entrance } from '@/shared/ui/motion/Entrance';
 import { colors, font, radius, spacing } from '@/shared/ui/theme';
 
 import { HELPLINE_DIRECTORY, WhatEmberIs } from './components/WhatEmberIs';
-import { PrimaryButton, shared, ToggleRow } from './components/ui';
+import { usePreferences } from './hooks';
+import { LanguagePicker, PrimaryButton, shared, ToggleRow } from './components/ui';
 import { usePreferencesModule } from './PreferencesModuleContext';
 
 type Step = 'welcome' | 'age' | 'about' | 'choices';
@@ -19,17 +21,21 @@ const STEPS: Step[] = ['welcome', 'age', 'about', 'choices'];
 export function OnboardingScreen() {
   const [step, setStep] = useState<Step>('welcome');
   const next = () => setStep(STEPS[STEPS.indexOf(step) + 1] ?? 'choices');
+  const t = useT();
 
   return (
     <View style={styles.screen}>
       <AuroraBackground tints={[colors.primary, '#9B7BFF']} intensity={0.6} />
       <SafeAreaView style={styles.flex}>
-        <View style={styles.progress} accessibilityLabel={`Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`}>
+        <View
+          style={styles.progress}
+          accessibilityLabel={t('onboarding.step', { n: STEPS.indexOf(step) + 1, total: STEPS.length })}
+        >
           {STEPS.map((s) => (
             <View key={s} style={[styles.dot, s === step && styles.dotActive]} />
           ))}
         </View>
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.flex} behavior="padding">
           {step === 'welcome' ? <Welcome onNext={next} /> : null}
           {step === 'age' ? <AgeStep onAdult={next} /> : null}
           {step === 'about' ? <AboutStep onNext={next} /> : null}
@@ -41,24 +47,31 @@ export function OnboardingScreen() {
 }
 
 function Welcome({ onNext }: { onNext: () => void }) {
+  const t = useT();
+  const { service } = usePreferencesModule();
+  const { language } = usePreferences();
   return (
     <Entrance variant="deal" style={styles.step}>
       <View style={styles.center}>
         <Orb emoji="✨" color={colors.primary} size={120} />
         <Text style={[shared.title, styles.centerText]}>Ember</Text>
-        <Text style={[shared.body, styles.centerText]}>Characters who talk with you, in real time.</Text>
+        <Text style={[shared.body, styles.centerText]}>{t('onboarding.tagline')}</Text>
       </View>
-      <PrimaryButton label="Get started" onPress={onNext} />
+      <View style={styles.block}>
+        <LanguagePicker value={language} onChange={(l) => service.setLanguage(l)} />
+        <PrimaryButton label={t('onboarding.getStarted')} onPress={onNext} />
+      </View>
     </Entrance>
   );
 }
 
 function AgeStep({ onAdult }: { onAdult: () => void }) {
   const { service } = usePreferencesModule();
+  const t = useT();
   const [day, setDay] = useState('');
   const [month, setMonth] = useState('');
   const [year, setYear] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const complete = day.length > 0 && month.length > 0 && year.length === 4;
 
   const submit = () => {
@@ -66,7 +79,7 @@ function AgeStep({ onAdult }: { onAdult: () => void }) {
     if (result === 'adult') return onAdult();
     if (result === 'invalid') {
       haptics.error();
-      setError("That date doesn't look right.");
+      setError(true);
     }
     // 'minor' and 'locked' switch the whole app to the under-18 screen through the entry gate.
   };
@@ -74,26 +87,49 @@ function AgeStep({ onAdult }: { onAdult: () => void }) {
   return (
     <Entrance variant="fromRight" style={styles.step}>
       <View style={styles.block}>
-        <Text style={shared.title}>When were you born?</Text>
-        <Text style={shared.body}>Ember is for adults. We only keep whether you’re over 18, not your birthday.</Text>
+        <Text style={shared.title}>{t('onboarding.bornTitle')}</Text>
+        <Text style={shared.body}>{t('onboarding.bornBody')}</Text>
         <View style={styles.dateRow}>
-          <DateField label="Day" value={day} onChange={setDay} maxLength={2} placeholder="DD" />
-          <DateField label="Month" value={month} onChange={setMonth} maxLength={2} placeholder="MM" />
-          <DateField label="Year" value={year} onChange={setYear} maxLength={4} placeholder="YYYY" wide />
+          <DateField
+            label={t('onboarding.day')}
+            a11y={t('onboarding.birthDay')}
+            value={day}
+            onChange={setDay}
+            maxLength={2}
+            placeholder={t('onboarding.dayPlaceholder')}
+          />
+          <DateField
+            label={t('onboarding.month')}
+            a11y={t('onboarding.birthMonth')}
+            value={month}
+            onChange={setMonth}
+            maxLength={2}
+            placeholder={t('onboarding.monthPlaceholder')}
+          />
+          <DateField
+            label={t('onboarding.year')}
+            a11y={t('onboarding.birthYear')}
+            value={year}
+            onChange={setYear}
+            maxLength={4}
+            placeholder={t('onboarding.yearPlaceholder')}
+            wide
+          />
         </View>
         {error ? (
           <Text style={styles.error} accessibilityLiveRegion="polite">
-            {error}
+            {t('onboarding.badDate')}
           </Text>
         ) : null}
       </View>
-      <PrimaryButton label="Continue" onPress={submit} disabled={!complete} />
+      <PrimaryButton label={t('onboarding.continue')} onPress={submit} disabled={!complete} />
     </Entrance>
   );
 }
 
 function DateField(props: {
   label: string;
+  a11y: string;
   value: string;
   onChange: (v: string) => void;
   maxLength: number;
@@ -110,7 +146,7 @@ function DateField(props: {
         maxLength={props.maxLength}
         placeholder={props.placeholder}
         placeholderTextColor={colors.textFaint}
-        accessibilityLabel={`Birth ${props.label.toLowerCase()}`}
+        accessibilityLabel={props.a11y}
         style={styles.input}
       />
     </View>
@@ -119,6 +155,7 @@ function DateField(props: {
 
 function AboutStep({ onNext }: { onNext: () => void }) {
   // The button unlocks once the whole explainer has been seen (UX spec 3.1).
+  const t = useT();
   const [scrolledToEnd, setScrolledToEnd] = useState(false);
   // Layout and content size arrive in either order; keep both and compare.
   const [viewport, setViewport] = useState(0);
@@ -138,59 +175,64 @@ function AboutStep({ onNext }: { onNext: () => void }) {
         }}
         scrollEventThrottle={64}
       >
-        <Text style={shared.title}>What Ember is</Text>
+        <Text style={shared.title}>{t('about.title')}</Text>
         <WhatEmberIs />
       </ScrollView>
-      <PrimaryButton label="I understand" onPress={onNext} disabled={!seenAll} />
+      <PrimaryButton label={t('onboarding.understand')} onPress={onNext} disabled={!seenAll} />
     </Entrance>
   );
 }
 
 function ChoicesStep() {
   const { service } = usePreferencesModule();
+  const t = useT();
   const [analyticsConsent, setAnalytics] = useState(true);
   const [romance, setRomance] = useState(true);
 
   return (
     <Entrance variant="fromRight" style={styles.step}>
       <View style={styles.block}>
-        <Text style={shared.title}>Your choices</Text>
-        <Text style={shared.body}>You can change these any time in Settings.</Text>
+        <Text style={shared.title}>{t('onboarding.choicesTitle')}</Text>
+        <Text style={shared.body}>{t('onboarding.choicesBody')}</Text>
         <View>
           <ToggleRow
-            title="Share anonymous usage data"
-            description="Helps us fix problems. Never includes what you write."
+            title={t('settings.analytics')}
+            description={t('settings.analyticsBody')}
             value={analyticsConsent}
             onChange={setAnalytics}
           />
           <ToggleRow
-            title="Allow romantic chats"
-            description="Characters can be affectionate if you lead there. Nothing sexual, ever."
+            title={t('onboarding.allowRomance')}
+            description={t('settings.romanceBody')}
             value={romance}
             onChange={setRomance}
           />
         </View>
       </View>
-      <PrimaryButton label="Start chatting" onPress={() => service.completeOnboarding({ analyticsConsent, romance })} />
+      <PrimaryButton
+        label={t('onboarding.startChatting')}
+        onPress={() => service.completeOnboarding({ analyticsConsent, romance })}
+      />
     </Entrance>
   );
 }
 
 /** PRD FR-1.1: under-18 users can't chat. Shown for a day after an under-18 answer. */
 export function MinorScreen() {
+  const t = useT();
   return (
     <View style={styles.screen}>
       <SafeAreaView style={[styles.flex, styles.step]}>
         <View style={styles.center}>
           <Orb emoji="🌙" color="#5AB0FF" size={96} />
-          <Text style={[shared.title, styles.centerText]}>Ember is for adults only</Text>
-          <Text style={[shared.body, styles.centerText]}>See you when you’re 18.</Text>
+          <Text style={[shared.title, styles.centerText]}>{t('onboarding.minorTitle')}</Text>
+          <Text style={[shared.body, styles.centerText]}>{t('onboarding.minorBody')}</Text>
           <Text style={[shared.body, styles.centerText]}>
-            If you need someone to talk to right now,{' '}
+            {t('onboarding.minorHelpBefore')}
             <Text style={shared.link} accessibilityRole="link" onPress={() => void Linking.openURL(HELPLINE_DIRECTORY)}>
-              find a helpline
+              {t('onboarding.minorHelpLink')}
             </Text>
-            .
+            {t('onboarding.minorHelpAfter')}
           </Text>
         </View>
       </SafeAreaView>

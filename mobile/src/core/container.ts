@@ -84,7 +84,7 @@ export function createAppContainer(overrides: AppOverrides = {}): AppContainer {
       options: {
         current: () => {
           const p = preferences.current();
-          return { romance: p.romance, deviceId: p.deviceId, country: preferences.country() };
+          return { romance: p.romance, language: p.language, deviceId: p.deviceId, country: preferences.country() };
         },
       },
       analytics,

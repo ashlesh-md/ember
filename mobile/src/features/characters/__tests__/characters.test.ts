@@ -6,9 +6,17 @@ import { InMemoryKeyValueStorage } from '@/shared/testing/fakes';
 import { CharacterRepositoryImpl } from '../data/CharacterRepositoryImpl';
 import { FALLBACK_ACCENT, toCharacter, toCharacters } from '../data/characterMapper';
 import { createCharactersModule } from '../module';
+import { voicePersonaFor } from '../presentation/voicePersona';
+import { tagLabel } from '../domain/Character';
 
 const dto = {
-  id: 'nova', name: 'Nova', tagline: 't', avatar_emoji: '🚀', accent_color: '#7C5CFF', greeting: 'Hi', tags: ['sci-fi'],
+  id: 'nova',
+  name: 'Nova',
+  tagline: 't',
+  avatar_emoji: '🚀',
+  accent_color: '#7C5CFF',
+  greeting: 'Hi',
+  tags: ['sci-fi'],
   added_at: '2026-12-01',
 };
 
@@ -19,7 +27,14 @@ const jsonResponse = (body: unknown, status = 200) => ({ ok: status < 400, statu
 describe('characterMapper', () => {
   it('maps snake_case DTOs to entities and sanitises bad colours', () => {
     expect(toCharacter(dto)).toEqual({
-      id: 'nova', name: 'Nova', tagline: 't', avatarEmoji: '🚀', accentColor: '#7C5CFF', greeting: 'Hi', tags: ['sci-fi'],
+      id: 'nova',
+      name: 'Nova',
+      tagline: 't',
+      avatarEmoji: '🚀',
+      accentColor: '#7C5CFF',
+      greeting: 'Hi',
+      tags: ['sci-fi'],
+      tagLabels: {},
       addedAt: Date.UTC(2026, 11, 1),
     });
     expect(toCharacter({ ...dto, accent_color: 'red' })?.accentColor).toBe(FALLBACK_ACCENT);
@@ -101,7 +116,10 @@ describe('CharacterRepositoryImpl revalidation (TR-32)', () => {
 describe('CharacterRepositoryImpl', () => {
   it('returns fresh data and caches it', async () => {
     const storage = new InMemoryKeyValueStorage();
-    const repo = new CharacterRepositoryImpl(new HttpClient('http://x', 1000, async () => jsonResponse({ characters: [dto] })), storage);
+    const repo = new CharacterRepositoryImpl(
+      new HttpClient('http://x', 1000, async () => jsonResponse({ characters: [dto] })),
+      storage,
+    );
     expect((await repo.getAll())[0]?.avatarEmoji).toBe('🚀');
     expect(storage.data.has(StorageKeys.characters)).toBe(true);
   });
@@ -144,5 +162,79 @@ describe('characters module', () => {
   it('serves the catalog through its use case, from any repository', async () => {
     const module = createCharactersModule({ repository: { getAll: async () => [nova] } });
     expect((await module.getCharacters.execute()).map((c) => c.id)).toEqual(['nova']);
+  });
+});
+
+describe('voice persona', () => {
+  it('keeps the character’s pitch and pace but speaks Hindi when the user chats in Hindi', () => {
+    const english = voicePersonaFor('sage');
+    const hindi = voicePersonaFor('sage', 'hi');
+    expect(english.language).toBe('en');
+    expect(hindi).toMatchObject({ language: 'hi', pitch: english.pitch, rate: english.rate });
+    expect(hindi.preferredVoices).toContain('Lekha');
+    expect(voicePersonaFor('unknown', 'en').language).toBe('en');
+  });
+});
+
+describe('translated catalog (FR-12.1)', () => {
+  it("keeps labels only for the character's own tags, as trimmed text", () => {
+    const c = toCharacter({
+      ...dto,
+      tags: ['sci-fi', 'cozy'],
+      tag_labels: { 'sci-fi': ' साइंस-फ़िक्शन ', cozy: 7, extra: 'x' } as never,
+    })!;
+    expect(c.tagLabels).toEqual({ 'sci-fi': 'साइंस-फ़िक्शन' });
+    expect(tagLabel(c, 'sci-fi')).toBe('साइंस-फ़िक्शन');
+    expect(tagLabel(c, 'cozy')).toBe('cozy');
+    expect(toCharacter({ ...dto, tag_labels: ['x'] as never })!.tagLabels).toEqual({});
+  });
+
+  it('asks for the language, revalidates only a copy in that language, and keeps labels in the cache', async () => {
+    const storage = new InMemoryKeyValueStorage();
+    const calls: { url: string; etag?: string }[] = [];
+    const hindi = { ...dto, tagline: 'नेविगेटर', tag_labels: { 'sci-fi': 'साइंस-फ़िक्शन' } };
+    const http = new HttpClient('http://x', 1000, async (url, init) => {
+      calls.push({ url: String(url), etag: (init?.headers as Record<string, string>)['If-None-Match'] });
+      return String(url).endsWith('lang=hi')
+        ? withEtag({ characters: [hindi] }, '"hi1"')
+        : withEtag({ characters: [dto] }, '"en1"');
+    });
+    const repo = new CharacterRepositoryImpl(http, storage);
+
+    await repo.getAll('en');
+    await Promise.resolve();
+    const [hi] = await repo.getAll('hi'); // English copy: no ETag, so a full Hindi download
+    await Promise.resolve();
+    await repo.getAll('hi');
+
+    expect(calls).toEqual([
+      { url: 'http://x/v1/characters?lang=en', etag: undefined },
+      { url: 'http://x/v1/characters?lang=hi', etag: undefined },
+      { url: 'http://x/v1/characters?lang=hi', etag: '"hi1"' },
+    ]);
+    expect(hi?.tagline).toBe('नेविगेटर');
+    expect(await storage.getJson(StorageKeys.charactersLanguage)).toBe('hi');
+
+    // Offline: the cached Hindi copy, labels included, comes back from storage.
+    const offline = new CharacterRepositoryImpl(
+      new HttpClient('http://x', 1000, async () => {
+        throw new TypeError('Network request failed');
+      }),
+      storage,
+    );
+    expect((await offline.getAll('hi'))[0]?.tagLabels).toEqual({ 'sci-fi': 'साइंस-फ़िक्शन' });
+  });
+
+  it('treats a cache from before languages as English', async () => {
+    const storage = new InMemoryKeyValueStorage();
+    await storage.setJson(StorageKeys.characters, [nova]);
+    await storage.setJson(StorageKeys.charactersEtag, '"old"');
+    const sent: (string | undefined)[] = [];
+    const http = new HttpClient('http://x', 1000, async (_url, init) => {
+      sent.push((init?.headers as Record<string, string>)['If-None-Match']);
+      return withEtag(undefined, '"old"', 304);
+    });
+    await new CharacterRepositoryImpl(http, storage).getAll('en');
+    expect(sent).toEqual(['"old"']);
   });
 });

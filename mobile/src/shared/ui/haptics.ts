@@ -1,46 +1,84 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
-const supported = Platform.OS === 'ios' || Platform.OS === 'android';
+type Moment =
+  'pressIn' | 'select' | 'send' | 'stop' | 'replyStarted' | 'streamTick' | 'replyDone' | 'error' | 'warning' | 'success';
 
-function fire(effect: () => Promise<void>): void {
-  if (!supported) return;
+/**
+ * How each moment feels on each platform (PRD FR-12.2). iOS uses the Taptic
+ * Engine styles; Android uses its system haptic constants, which respect the
+ * user's touch-feedback setting and need no vibrate permission, unlike the
+ * Vibrator fallback expo-haptics would otherwise use.
+ *
+ * | moment                 | iOS                    | Android               |
+ * |------------------------|------------------------|-----------------------|
+ * | finger lands on a card | soft impact            | virtual key           |
+ * | toggle / chip          | selection              | segment tick          |
+ * | send                   | medium impact          | confirm               |
+ * | stop                   | rigid impact           | gesture end           |
+ * | reply starts           | light impact           | clock tick            |
+ * | reply streams          | selection, rate-limited| frequent segment tick |
+ * | reply finishes         | soft impact            | context click         |
+ * | error                  | error notification     | reject                |
+ * | warning / destructive  | warning notification   | long press            |
+ * | success                | success notification   | confirm               |
+ */
+const IOS: Record<Moment, () => Promise<void>> = {
+  pressIn: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft),
+  select: () => Haptics.selectionAsync(),
+  send: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
+  stop: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid),
+  replyStarted: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
+  streamTick: () => Haptics.selectionAsync(),
+  replyDone: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft),
+  error: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
+  warning: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning),
+  success: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
+};
+
+const ANDROID: Record<Moment, Haptics.AndroidHaptics> = {
+  pressIn: Haptics.AndroidHaptics.Virtual_Key,
+  select: Haptics.AndroidHaptics.Segment_Tick,
+  send: Haptics.AndroidHaptics.Confirm,
+  stop: Haptics.AndroidHaptics.Gesture_End,
+  replyStarted: Haptics.AndroidHaptics.Clock_Tick,
+  streamTick: Haptics.AndroidHaptics.Segment_Frequent_Tick,
+  replyDone: Haptics.AndroidHaptics.Context_Click,
+  error: Haptics.AndroidHaptics.Reject,
+  warning: Haptics.AndroidHaptics.Long_Press,
+  success: Haptics.AndroidHaptics.Confirm,
+};
+
+function fire(moment: Moment): void {
+  const effect =
+    Platform.OS === 'ios'
+      ? IOS[moment]
+      : Platform.OS === 'android'
+        ? () => Haptics.performAndroidHapticsAsync(ANDROID[moment])
+        : null;
   // Haptics are a nicety: never let a failed vibration surface as an error.
-  effect().catch(() => undefined);
+  effect?.().catch(() => undefined);
 }
 
 /** Streaming ticks are rate-limited so a fast reply feels like texture, not a buzz. */
 const TICK_INTERVAL_MS = 110;
 let lastTick = 0;
 
-/**
- * Semantic haptics. Screens say *what happened*; this module decides how it feels,
- * so the whole app has one consistent tactile language:
- *
- * | moment                 | feel                        |
- * |------------------------|-----------------------------|
- * | finger lands on a card | soft press                  |
- * | toggle / chip          | selection click             |
- * | send                   | medium, confident thump     |
- * | stop                   | rigid, short                |
- * | reply starts / streams | light tap, then fine ticks  |
- * | reply finishes         | soft settle                 |
- * | error / destructive    | system error / warning      |
- */
+/** Semantic haptics: screens say *what happened*; the table above decides how it feels. */
 export const haptics = {
-  pressIn: () => fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft)),
-  select: () => fire(() => Haptics.selectionAsync()),
-  send: () => fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
-  stop: () => fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid)),
-  replyStarted: () => fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
+  pressIn: () => fire('pressIn'),
+  select: () => fire('select'),
+  send: () => fire('send'),
+  stop: () => fire('stop'),
+  replyStarted: () => fire('replyStarted'),
   streamTick: () => {
     const now = Date.now();
     if (now - lastTick < TICK_INTERVAL_MS) return;
     lastTick = now;
-    fire(() => Haptics.selectionAsync());
+    fire('streamTick');
   },
-  replyDone: () => fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft)),
-  error: () => fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
-  warning: () => fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)),
-  success: () => fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  replyDone: () => fire('replyDone'),
+  error: () => fire('error'),
+  warning: () => fire('warning'),
+  success: () => fire('success'),
 };

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
+import { useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, font, motion, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
@@ -10,34 +11,29 @@ import { useConnectionState } from '../hooks/chat';
 
 type Notice = {
   tone: 'warning' | 'danger' | 'success';
-  title: string;
-  detail: string;
+  title: 'connecting' | 'reconnecting' | 'offline' | 'restored';
   busy: boolean;
 };
 
 const NOTICES: Record<'connecting' | 'reconnecting' | 'closed' | 'restored', Notice> = {
   connecting: {
     tone: 'warning',
-    title: 'Connecting…',
-    detail: 'Characters will reply in a moment',
+    title: 'connecting',
     busy: true,
   },
   reconnecting: {
     tone: 'warning',
-    title: 'Reconnecting…',
-    detail: 'Your messages are safe and will send',
+    title: 'reconnecting',
     busy: true,
   },
   closed: {
     tone: 'danger',
-    title: 'You’re offline',
-    detail: 'Chats are saved; replies resume when you’re back',
+    title: 'offline',
     busy: false,
   },
   restored: {
     tone: 'success',
-    title: 'Back online',
-    detail: 'Everything is up to date',
+    title: 'restored',
     busy: false,
   },
 };
@@ -81,6 +77,7 @@ export function ConnectionBanner() {
   }, [restored]);
 
   const key = unhealthy ? state : restored ? 'restored' : null;
+  const t = useT();
   const [last, setLast] = useState<Notice>(NOTICES.connecting);
   if (key && NOTICES[key] !== last) setLast(NOTICES[key]); // keep the text while it animates out
   const visible = key !== null;
@@ -114,9 +111,9 @@ export function ConnectionBanner() {
           )}
         </View>
         <View style={styles.text}>
-          <Text style={styles.title}>{last.title}</Text>
+          <Text style={styles.title}>{t(`connection.${last.title}`)}</Text>
           <Text style={styles.detail} numberOfLines={1}>
-            {last.detail}
+            {t(`connection.${last.title}Detail`)}
           </Text>
         </View>
         <View

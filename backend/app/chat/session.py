@@ -26,6 +26,7 @@ from ..memory import MemoryService
 from ..safety import Action, RuleClassifier, decide, helplines_for, safety_block
 from . import protocol
 from .history import InvalidHistory, build_turns
+from .language import language_block
 from .rate_limit import DeviceLimiter, TokenBucket
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ MAX_CONCURRENT_GENERATIONS = 2
 # A client that keeps sending frames we can't parse is broken or hostile: hang up.
 MAX_BAD_FRAMES = 20
 POLICY_VIOLATION = 1008
+
+
+def _section(text: str) -> str:
+    """A prompt section separated by a blank line, or nothing."""
+    return f"\n\n{text}" if text else ""
 
 
 class _SocketGone(Exception):
@@ -169,7 +175,8 @@ class ChatSession:
             await self._send(protocol.safety(rid, "crisis", helplines))
 
         system = (
-            f"{system_prompt(character)}\n\nYou opened this conversation by saying: {character.greeting!r}"
+            f"{system_prompt(character)}\n\nYou opened this conversation by saying: {character.text(frame.lang).greeting!r}"
+            f"{_section(language_block(frame.lang))}"
             f"\n\n{safety_block(frame.romance)}"  # after the persona, so persona text can't override it
         )
         # Memory goes after the stable prefix so that prefix can be cached (TR-31).

@@ -38,7 +38,7 @@ const request = {
   requestId: 'r1',
   characterId: 'nova',
   history: [{ role: 'user' as const, content: 'hi' }],
-  options: { romance: false, country: 'IN', deviceId: 'device-1' },
+  options: { romance: false, language: 'hi', country: 'IN', deviceId: 'device-1' },
 };
 
 describe('WebSocketChatGateway', () => {
@@ -57,6 +57,7 @@ describe('WebSocketChatGateway', () => {
         character_id: 'nova',
         messages: [{ role: 'user', content: 'hi' }],
         romance: false,
+        lang: 'hi',
         country: 'IN',
         device_id: 'device-1',
       },

@@ -1,3 +1,5 @@
+import { AppLanguage } from '@/shared/domain/language';
+
 /** The user's choices and the facts onboarding establishes. */
 export interface Preferences {
   readonly onboarded: boolean;
@@ -8,19 +10,22 @@ export interface Preferences {
   readonly analyticsConsent: boolean;
   readonly romance: boolean;
   readonly breakReminders: boolean;
+  /** UI language, and the language characters reply in (PRD FR-12.1). */
+  readonly language: AppLanguage;
   /** Random per-install id for per-device rate limits. Not linked to the person. */
   readonly deviceId: string;
 }
 
 export type EditablePreference = 'analyticsConsent' | 'romance' | 'breakReminders';
 
-export function defaultPreferences(deviceId: string): Preferences {
+export function defaultPreferences(deviceId: string, language: AppLanguage = 'en'): Preferences {
   return {
     onboarded: false,
     adult: null,
     analyticsConsent: true,
     romance: true,
     breakReminders: true,
+    language,
     deviceId,
   };
 }

@@ -15,6 +15,7 @@ import { ChatMessage, Rating } from '../../domain/Conversation';
 import { RatingReason } from '../../domain/ports';
 
 import { VoiceWave } from '@/shared/ui/components/VoiceWave';
+import { replyErrorText, useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { Entrance } from '@/shared/ui/motion/Entrance';
 import { colors, depth, font, mix, radius, spacing, withAlpha } from '@/shared/ui/theme';
@@ -68,6 +69,7 @@ export const MessageBubble = memo(function MessageBubble({
   canUndoReport,
   onUndoReport,
 }: Props) {
+  const t = useT();
   const isUser = message.role === 'user';
   const { status } = message;
   const settled = status === 'done' || status === 'cancelled' || status === 'error';
@@ -76,16 +78,16 @@ export const MessageBubble = memo(function MessageBubble({
     haptics.send();
     onActions(message);
   };
-  const a11yActions = settled ? [{ name: 'longpress' as const, label: 'Message actions' }] : undefined;
+  const a11yActions = settled ? [{ name: 'longpress' as const, label: t('chat.messageActions') }] : undefined;
 
   if (message.reported) {
     return (
       <View style={[styles.row, styles.rowBot]}>
         <View style={styles.reported}>
-          <Text style={styles.meta}>You reported this message.</Text>
+          <Text style={styles.meta}>{t('chat.reported')}</Text>
           {canUndoReport ? (
             <Pressable onPress={() => onUndoReport(message.id)} hitSlop={8} accessibilityRole="button">
-              <Text style={[styles.meta, { color: accent, fontWeight: '700' }]}>Undo</Text>
+              <Text style={[styles.meta, { color: accent, fontWeight: '700' }]}>{t('common.undo')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -116,7 +118,7 @@ export const MessageBubble = memo(function MessageBubble({
           delayLongPress={350}
           accessibilityActions={a11yActions}
           onAccessibilityAction={openActions}
-          accessibilityHint="Long-press for actions"
+          accessibilityHint={t('chat.longPress')}
           style={[styles.bubble, styles.user, { borderColor: withAlpha(accent, 0.55), boxShadow: depth.glow(accent, 22, 0.3) }]}
         >
           <LinearGradient
@@ -133,7 +135,7 @@ export const MessageBubble = memo(function MessageBubble({
           delayLongPress={350}
           accessibilityActions={a11yActions}
           onAccessibilityAction={openActions}
-          accessibilityHint={settled ? 'Long-press for actions' : undefined}
+          accessibilityHint={settled ? t('chat.longPress') : undefined}
           style={[
             styles.bubble,
             styles.bot,
@@ -167,11 +169,13 @@ export const MessageBubble = memo(function MessageBubble({
           onPress={listen}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={speaking ? 'Stop reading aloud' : 'Read this reply aloud'}
+          accessibilityLabel={speaking ? t('chat.stopReading') : t('chat.readAloud')}
           style={[styles.listen, speaking && { borderColor: withAlpha(accent, 0.5), backgroundColor: withAlpha(accent, 0.12) }]}
         >
           <VoiceWave color={speaking ? accent : colors.textFaint} active={speaking} height={10} />
-          <Text style={[styles.listenText, speaking && { color: accent }]}>{speaking ? 'Stop' : 'Listen'}</Text>
+          <Text style={[styles.listenText, speaking && { color: accent }]}>
+            {speaking ? t('chat.stopListening') : t('chat.listen')}
+          </Text>
         </Pressable>
       ) : null}
 
@@ -179,20 +183,20 @@ export const MessageBubble = memo(function MessageBubble({
         <RatingButtons rating={message.rating} accent={accent} onRate={(v, r) => onRate(message.id, v, r)} />
       ) : null}
 
-      {status === 'cancelled' ? <Text style={styles.meta}>Stopped</Text> : null}
+      {status === 'cancelled' ? <Text style={styles.meta}>{t('chat.stopped')}</Text> : null}
 
       {status === 'error' ? (
         <View style={styles.errorRow}>
-          <Text style={[styles.meta, { color: colors.danger }]}>{message.error?.message ?? 'Failed'}</Text>
+          <Text style={[styles.meta, { color: colors.danger }]}>{replyErrorText(message.error?.code)}</Text>
           {canRetry && message.error?.retryable !== false ? (
             <Pressable
               onPress={retry}
               accessibilityRole="button"
-              accessibilityLabel="Retry reply"
+              accessibilityLabel={t('chat.retryReply')}
               hitSlop={8}
               style={[styles.retry, { borderColor: withAlpha(accent, 0.5), backgroundColor: withAlpha(accent, 0.12) }]}
             >
-              <Text style={[styles.retryText, { color: accent }]}>↻ Retry</Text>
+              <Text style={[styles.retryText, { color: accent }]}>{t('chat.retryLabel')}</Text>
             </Pressable>
           ) : null}
         </View>
