@@ -12,6 +12,9 @@ export class InMemoryKeyValueStorage implements KeyValueStorage {
   async setJson(key: string, value: unknown): Promise<void> {
     this.data.set(key, JSON.stringify(value));
   }
+  async remove(key: string): Promise<void> {
+    this.data.delete(key);
+  }
 }
 
 export function sequentialIds(): IdGenerator {

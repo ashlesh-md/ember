@@ -6,11 +6,11 @@
 export class PendingReplies {
   private readonly byRequest = new Map<string, string>();
 
-  add(requestId: string, characterId: string): void {
-    this.byRequest.set(requestId, characterId);
+  add(requestId: string, conversationId: string): void {
+    this.byRequest.set(requestId, conversationId);
   }
 
-  characterFor(requestId: string): string | undefined {
+  conversationFor(requestId: string): string | undefined {
     return this.byRequest.get(requestId);
   }
 

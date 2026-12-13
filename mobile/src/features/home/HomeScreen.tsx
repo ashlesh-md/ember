@@ -203,6 +203,18 @@ export function HomeScreen() {
                       <Pressable
                         onPress={() => {
                           haptics.select();
+                          router.push('/chats');
+                        }}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('home.chats')}
+                        style={styles.settings}
+                      >
+                        <Text style={styles.settingsIcon}>☰</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          haptics.select();
                           router.push('/settings');
                         }}
                         hitSlop={8}

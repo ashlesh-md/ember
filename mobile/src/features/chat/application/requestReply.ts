@@ -11,15 +11,20 @@ export interface ReplyDeps {
 }
 
 /** Shared by every use case that asks for a reply: send, retry, regenerate, edit. */
-export function requestReply({ state, gateway, pending, options }: ReplyDeps, characterId: string, requestId: string): void {
-  const convo = state.getConversation(characterId);
+export function requestReply({ state, gateway, pending, options }: ReplyDeps, conversationId: string, requestId: string): void {
+  const convo = state.getConversation(conversationId);
   if (!convo) return;
 
-  pending.add(requestId, characterId);
-  const accepted = gateway.requestReply({ requestId, characterId, history: toHistory(convo), options: options.current() });
+  pending.add(requestId, conversationId);
+  const accepted = gateway.requestReply({
+    requestId,
+    characterId: convo.characterId,
+    history: toHistory(convo),
+    options: options.current(),
+  });
   if (!accepted) {
     pending.remove(requestId);
-    state.update(characterId, (c) =>
+    state.update(conversationId, (c) =>
       c
         ? applyReplyEvent(c, {
             kind: 'failed',

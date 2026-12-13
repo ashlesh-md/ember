@@ -12,7 +12,10 @@ export type AnalyticsEvent =
   | { name: 'message_edited'; characterId: string }
   | { name: 'reply_rated'; characterId: string; value: 1 | -1 }
   | { name: 'message_reported'; characterId: string; reason: string }
-  | { name: 'safety_crisis_card_shown'; characterId: string };
+  | { name: 'safety_crisis_card_shown'; characterId: string }
+  | { name: 'conversation_created'; characterId: string }
+  | { name: 'conversation_deleted'; characterId: string }
+  | { name: 'conversation_pinned'; characterId: string; pinned: boolean };
 
 export interface Analytics {
   track(event: AnalyticsEvent): void;

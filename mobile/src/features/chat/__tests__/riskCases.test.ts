@@ -126,7 +126,11 @@ const message = (overrides: Partial<ChatMessage> = {}): ChatMessage => ({
 describe('saved conversations are untrusted input', () => {
   it('keeps valid conversations and messages, drops the rest', () => {
     const result = sanitiseStoredConversations({
-      nova: { characterId: 'nova', updatedAt: 5, messages: [message(), { id: 'bad' }, null, message({ id: 'm2', role: 'user' })] },
+      nova: {
+        characterId: 'nova',
+        updatedAt: 5,
+        messages: [message(), { id: 'bad' }, null, message({ id: 'm2', role: 'user' })],
+      },
       sage: { messages: 'not an array' },
       rex: { messages: [] },
       luna: 'garbage',
@@ -173,13 +177,14 @@ describe('saved conversations are untrusted input', () => {
 
   it('a corrupt store loads as empty instead of crashing startup', async () => {
     const storage = new InMemoryKeyValueStorage();
-    await storage.setJson(StorageKeys.conversations, { nova: { messages: 7 } });
+    await storage.setJson(StorageKeys.legacyConversations, { nova: { messages: 7 } });
     expect(await new ConversationRepositoryImpl(storage).loadAll()).toEqual({});
   });
 });
 
 describe('storage stays bounded', () => {
   const long = (n: number): Conversation => ({
+    id: 'nova',
     characterId: 'nova',
     updatedAt: n,
     messages: Array.from({ length: n }, (_, i) => message({ id: `m${i}`, createdAt: i })),
@@ -212,18 +217,19 @@ describe('users doing things mid-stream', () => {
       clock: fixedClock(),
     });
     chat.useCases.syncReplyStream.start();
-    for (const id of ['nova', 'sage']) chat.useCases.startConversation.execute({ id, greeting: `Hi from ${id}` });
-    const last = (id: string) => {
-      const messages = chat.store.getState().conversations[id]!.messages;
+    const open = (id: string) => chat.useCases.openConversation.execute({ id, greeting: `Hi from ${id}` });
+    const chats = { nova: open('nova'), sage: open('sage') };
+    const last = (name: keyof typeof chats) => {
+      const messages = chat.store.getState().conversations[chats[name]]!.messages;
       return messages[messages.length - 1]!;
     };
-    return { gateway, chat, last };
+    return { gateway, chat, chats, last };
   }
 
   it('routes two chats streaming at once to the right conversation', () => {
-    const { gateway, chat, last } = setup();
-    chat.useCases.sendMessage.execute('nova', 'one');
-    chat.useCases.sendMessage.execute('sage', 'two');
+    const { gateway, chat, chats, last } = setup();
+    chat.useCases.sendMessage.execute(chats.nova, 'one');
+    chat.useCases.sendMessage.execute(chats.sage, 'two');
     const [novaReq, sageReq] = gateway.requests.map((r) => r.requestId);
     gateway.emit({ kind: 'delta', requestId: sageReq!, seq: 0, text: 'sage says' });
     gateway.emit({ kind: 'delta', requestId: novaReq!, seq: 0, text: 'nova says' });
@@ -231,37 +237,36 @@ describe('users doing things mid-stream', () => {
     expect(last('sage').text).toBe('sage says');
   });
 
-  it('clearing a chat mid-reply ignores the rest of that reply', () => {
-    const { gateway, chat, last } = setup();
-    chat.useCases.sendMessage.execute('nova', 'hello');
+  it('deleting a chat mid-reply stops the reply and ignores the rest of it', () => {
+    const { gateway, chat, chats } = setup();
+    chat.useCases.sendMessage.execute(chats.nova, 'hello');
     const requestId = gateway.requests[0]!.requestId;
-    chat.useCases.clearConversation.execute({ id: 'nova', greeting: 'Fresh start' });
+    chat.useCases.deleteConversation.execute(chats.nova);
     gateway.emit({ kind: 'delta', requestId, seq: 0, text: 'ghost' });
     gateway.emit({ kind: 'completed', requestId, stopReason: 'end_turn' });
-    expect(chat.store.getState().conversations.nova!.messages).toHaveLength(1);
-    expect(last('nova').text).toBe('Fresh start');
+    expect(chat.store.getState().conversations[chats.nova]).toBeUndefined();
     expect(gateway.cancelled).toEqual([requestId]);
   });
 
   it('backgrounding the app mid-reply leaves a retryable error, not a frozen bubble', () => {
-    const { gateway, chat, last } = setup();
-    chat.useCases.sendMessage.execute('nova', 'hello');
+    const { gateway, chat, chats, last } = setup();
+    chat.useCases.sendMessage.execute(chats.nova, 'hello');
     gateway.emit({ kind: 'delta', requestId: gateway.requests[0]!.requestId, seq: 0, text: 'half a' });
     chat.useCases.syncReplyStream.stop();
     expect(last('nova')).toMatchObject({ status: 'error', text: 'half a', error: { retryable: true } });
 
     chat.useCases.syncReplyStream.start();
-    expect(chat.useCases.retryReply.execute('nova', last('nova').id)).toBe(true);
+    expect(chat.useCases.retryReply.execute(chats.nova, last('nova').id)).toBe(true);
     expect(last('nova')).toMatchObject({ status: 'pending', text: '' });
   });
 
   it('a retry cannot be fired twice for the same failure', () => {
-    const { gateway, chat, last } = setup();
-    chat.useCases.sendMessage.execute('nova', 'hello');
+    const { gateway, chat, chats, last } = setup();
+    chat.useCases.sendMessage.execute(chats.nova, 'hello');
     gateway.emit({ kind: 'failed', requestId: gateway.requests[0]!.requestId, code: 'x', message: 'x', retryable: true });
     const id = last('nova').id;
-    expect(chat.useCases.retryReply.execute('nova', id)).toBe(true);
-    expect(chat.useCases.retryReply.execute('nova', id)).toBe(false);
+    expect(chat.useCases.retryReply.execute(chats.nova, id)).toBe(true);
+    expect(chat.useCases.retryReply.execute(chats.nova, id)).toBe(false);
     expect(gateway.requests).toHaveLength(2);
   });
 

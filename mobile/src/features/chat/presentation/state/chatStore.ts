@@ -35,22 +35,22 @@ export class ZustandChatStateStore implements ChatStateStore {
     private readonly repository: ConversationRepository,
   ) {}
 
-  getConversation(characterId: string) {
-    return this.store.getState().conversations[characterId];
+  getConversation(conversationId: string) {
+    return this.store.getState().conversations[conversationId];
   }
 
   getAll() {
     return this.store.getState().conversations;
   }
 
-  update: ChatStateStore['update'] = (characterId, fn) => {
+  update: ChatStateStore['update'] = (conversationId, fn) => {
     const { conversations } = this.store.getState();
-    const prev = conversations[characterId];
+    const prev = conversations[conversationId];
     const next = fn(prev);
     if (next === prev) return; // unchanged: no render, no disk write
     const updated: Record<string, NonNullable<typeof next>> = { ...conversations };
-    if (next) updated[characterId] = next;
-    else delete updated[characterId];
+    if (next) updated[conversationId] = next;
+    else delete updated[conversationId];
     this.store.setState({ conversations: updated });
     this.repository.saveAll(updated);
   };
@@ -65,6 +65,8 @@ export class ZustandChatStateStore implements ChatStateStore {
 }
 
 /* Selectors: subscribe to the smallest slice so unrelated updates don't re-render. */
-export const selectConversation = (characterId: string) => (s: ChatState) => s.conversations[characterId];
+export const selectConversation = (conversationId: string | undefined) => (s: ChatState) =>
+  conversationId ? s.conversations[conversationId] : undefined;
+export const selectConversations = (s: ChatState) => s.conversations;
 export const selectConnection = (s: ChatState) => s.connection;
 export const selectHydrated = (s: ChatState) => s.hydrated;

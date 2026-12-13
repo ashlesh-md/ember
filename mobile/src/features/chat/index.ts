@@ -5,6 +5,7 @@
  */
 export type { ChatMessage, ChatPartner, Conversation } from './domain/Conversation';
 export { ChatScreen } from './presentation/ChatScreen';
+export { ChatsScreen } from './presentation/ChatsScreen';
 export { ChatModuleProvider } from './presentation/ChatModuleContext';
 export { ConnectionBanner } from './presentation/components/ConnectionBanner';
 export { LiveIndicator } from './presentation/components/LiveIndicator';

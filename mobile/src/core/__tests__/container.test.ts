@@ -24,7 +24,7 @@ describe('createAppContainer', () => {
 
     await expect(app.characters.getCharacters.execute()).resolves.toHaveLength(1);
 
-    app.chat.useCases.startConversation.execute({ id: 'nova', greeting: 'Hi' });
-    expect(app.chat.store.getState().conversations.nova?.messages[0]).toMatchObject({ id: 'm_1', text: 'Hi', createdAt: 5 });
+    const chatId = app.chat.useCases.openConversation.execute({ id: 'nova', greeting: 'Hi' });
+    expect(app.chat.store.getState().conversations[chatId]?.messages[0]).toMatchObject({ id: 'm_1', text: 'Hi', createdAt: 5 });
   });
 });

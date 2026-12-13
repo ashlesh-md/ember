@@ -8,13 +8,12 @@ import { Analytics } from '@/shared/domain/analytics';
 import { Clock, IdGenerator } from '@/shared/domain/ports';
 
 import { CancelReply } from './application/CancelReply';
-import { ClearConversation } from './application/ClearConversation';
+import { DeleteConversation, NewConversation, OpenConversation, PinConversation } from './application/Conversations';
 import { AcknowledgeSafety, EditLastMessage, RateReply, RegenerateReply, ReportMessage } from './application/MessageActions';
 import { PendingReplies } from './application/PendingReplies';
 import { RestoreConversations } from './application/RestoreConversations';
 import { RetryReply } from './application/RetryReply';
 import { SendMessage } from './application/SendMessage';
-import { StartConversation } from './application/StartConversation';
 import { SyncReplyStream } from './application/SyncReplyStream';
 import { ConversationRepositoryImpl } from './data/ConversationRepositoryImpl';
 import { ExpoSpeechInput } from './data/ExpoSpeechInput';
@@ -33,11 +32,13 @@ export interface ChatModule {
   flush: () => Promise<void>;
   useCases: {
     restoreConversations: RestoreConversations;
-    startConversation: StartConversation;
+    openConversation: OpenConversation;
+    newConversation: NewConversation;
+    deleteConversation: DeleteConversation;
+    pinConversation: PinConversation;
     sendMessage: SendMessage;
     cancelReply: CancelReply;
     retryReply: RetryReply;
-    clearConversation: ClearConversation;
     syncReplyStream: SyncReplyStream;
     regenerateReply: RegenerateReply;
     editLastMessage: EditLastMessage;
@@ -66,7 +67,6 @@ export function createChatModule(deps: ChatModuleDeps): ChatModule {
   const pending = new PendingReplies();
   const reply = { state, gateway, pending, options };
 
-  const startConversation = new StartConversation(state, ids, clock);
   const cancelReply = new CancelReply(state, gateway, pending);
 
   return {
@@ -75,11 +75,13 @@ export function createChatModule(deps: ChatModuleDeps): ChatModule {
     flush: () => conversations.flush(),
     useCases: {
       restoreConversations: new RestoreConversations(conversations, state),
-      startConversation,
+      openConversation: new OpenConversation(state, ids, clock),
+      newConversation: new NewConversation(state, ids, clock, analytics),
+      deleteConversation: new DeleteConversation(state, cancelReply, analytics),
+      pinConversation: new PinConversation(state, analytics),
       sendMessage: new SendMessage(reply, ids, clock, analytics),
       cancelReply,
       retryReply: new RetryReply(reply, ids),
-      clearConversation: new ClearConversation(state, cancelReply, startConversation),
       syncReplyStream: new SyncReplyStream(state, gateway, pending, analytics),
       regenerateReply: new RegenerateReply(reply, ids, analytics),
       editLastMessage: new EditLastMessage(reply, ids, clock, analytics),

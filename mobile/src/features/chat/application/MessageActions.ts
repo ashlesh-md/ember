@@ -25,18 +25,19 @@ export class RegenerateReply {
     private readonly analytics: Analytics,
   ) {}
 
-  execute(characterId: string, messageId: string): boolean {
+  execute(conversationId: string, messageId: string): boolean {
     const { state } = this.deps;
-    if (!canRegenerate(state.getConversation(characterId), messageId)) return false;
+    if (!canRegenerate(state.getConversation(conversationId), messageId)) return false;
     const requestId = this.ids.next('r_');
-    state.update(characterId, (c) => (c ? prepareRegenerate(c, messageId, requestId) : c));
-    requestReply(this.deps, characterId, requestId);
-    this.analytics.track({ name: 'reply_regenerated', characterId });
+    state.update(conversationId, (c) => (c ? prepareRegenerate(c, messageId, requestId) : c));
+    requestReply(this.deps, conversationId, requestId);
+    const characterId = state.getConversation(conversationId)?.characterId;
+    if (characterId) this.analytics.track({ name: 'reply_regenerated', characterId });
     return true;
   }
 
-  select(characterId: string, messageId: string, index: number): void {
-    this.deps.state.update(characterId, (c) => (c ? selectVersion(c, messageId, index) : c));
+  select(conversationId: string, messageId: string, index: number): void {
+    this.deps.state.update(conversationId, (c) => (c ? selectVersion(c, messageId, index) : c));
   }
 }
 
@@ -51,17 +52,18 @@ export class EditLastMessage {
     private readonly analytics: Analytics,
   ) {}
 
-  execute(characterId: string, messageId: string, rawText: string): EditResult {
+  execute(conversationId: string, messageId: string, rawText: string): EditResult {
     const { state } = this.deps;
     const text = normaliseUserText(rawText);
     if (!text) return 'empty';
-    if (!canEdit(state.getConversation(characterId), messageId)) return 'not_allowed';
+    if (!canEdit(state.getConversation(conversationId), messageId)) return 'not_allowed';
     const requestId = this.ids.next('r_');
-    state.update(characterId, (c) =>
+    state.update(conversationId, (c) =>
       c ? prepareEdit(c, { messageId, text, requestId, replyMessageId: this.ids.next('m_'), now: this.clock.now() }) : c,
     );
-    requestReply(this.deps, characterId, requestId);
-    this.analytics.track({ name: 'message_edited', characterId });
+    requestReply(this.deps, conversationId, requestId);
+    const characterId = state.getConversation(conversationId)?.characterId;
+    if (characterId) this.analytics.track({ name: 'message_edited', characterId });
     return 'sent';
   }
 }
@@ -74,8 +76,10 @@ export class RateReply {
     private readonly analytics: Analytics,
   ) {}
 
-  execute(characterId: string, messageId: string, value: Rating, reasons: readonly RatingReason[] = []): void {
-    this.state.update(characterId, (c) => (c ? setRating(c, messageId, value) : c));
+  execute(conversationId: string, messageId: string, value: Rating, reasons: readonly RatingReason[] = []): void {
+    const characterId = this.state.getConversation(conversationId)?.characterId;
+    if (!characterId) return;
+    this.state.update(conversationId, (c) => (c ? setRating(c, messageId, value) : c));
     this.analytics.track({ name: 'reply_rated', characterId, value });
     this.feedback.rate({ messageId, characterId, value, reasons }).catch(() => undefined);
   }
@@ -92,19 +96,20 @@ export class ReportMessage {
     private readonly analytics: Analytics,
   ) {}
 
-  hide(characterId: string, messageId: string): void {
-    this.state.update(characterId, (c) => (c ? setReported(c, messageId, true) : c));
+  hide(conversationId: string, messageId: string): void {
+    this.state.update(conversationId, (c) => (c ? setReported(c, messageId, true) : c));
   }
 
-  undo(characterId: string, messageId: string): void {
-    this.state.update(characterId, (c) => (c ? setReported(c, messageId, false) : c));
+  undo(conversationId: string, messageId: string): void {
+    this.state.update(conversationId, (c) => (c ? setReported(c, messageId, false) : c));
   }
 
   /** Sends the report. Returns false if the message is gone or no longer hidden (undone). */
-  async submit(characterId: string, messageId: string, reason: ReportReason, note?: string): Promise<boolean> {
-    const convo = this.state.getConversation(characterId);
+  async submit(conversationId: string, messageId: string, reason: ReportReason, note?: string): Promise<boolean> {
+    const convo = this.state.getConversation(conversationId);
     const message = convo?.messages.find((m) => m.id === messageId);
     if (!convo || !message?.reported) return false;
+    const { characterId } = convo;
     this.analytics.track({ name: 'message_reported', characterId, reason });
     try {
       await this.feedback.report({ messageId, characterId, reason, note, excerpt: reportExcerpt(convo, messageId) });
@@ -119,7 +124,7 @@ export class ReportMessage {
 export class AcknowledgeSafety {
   constructor(private readonly state: ChatStateStore) {}
 
-  execute(characterId: string, messageId: string): void {
-    this.state.update(characterId, (c) => (c ? acknowledgeSafety(c, messageId) : c));
+  execute(conversationId: string, messageId: string): void {
+    this.state.update(conversationId, (c) => (c ? acknowledgeSafety(c, messageId) : c));
   }
 }
