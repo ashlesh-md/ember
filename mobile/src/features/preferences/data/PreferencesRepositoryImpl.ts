@@ -1,4 +1,5 @@
 import { KeyValueStorage, StorageKeys } from '@/shared/data/KeyValueStorage';
+import { AppLanguage, isAppLanguage } from '@/shared/domain/language';
 
 import { Preferences } from '../domain/Preferences';
 import { PreferencesRepository } from '../domain/ports';
@@ -8,7 +9,7 @@ const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null 
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 
 /** Read stored preferences like untrusted input; anything unusable means "start onboarding again". */
-export function sanitisePreferences(raw: unknown): Preferences | null {
+export function sanitisePreferences(raw: unknown, fallbackLanguage: AppLanguage = 'en'): Preferences | null {
   if (!isObject(raw) || typeof raw.deviceId !== 'string' || raw.deviceId.length < 3) return null;
   const adult = raw.adult === true ? true : raw.adult === false ? false : null;
   return {
@@ -18,15 +19,20 @@ export function sanitisePreferences(raw: unknown): Preferences | null {
     analyticsConsent: bool(raw.analyticsConsent, true),
     romance: bool(raw.romance, true),
     breakReminders: bool(raw.breakReminders, true),
+    // Saved before languages existed: follow the device.
+    language: isAppLanguage(raw.language) ? raw.language : fallbackLanguage,
     deviceId: raw.deviceId,
   };
 }
 
 export class PreferencesRepositoryImpl implements PreferencesRepository {
-  constructor(private readonly storage: KeyValueStorage) {}
+  constructor(
+    private readonly storage: KeyValueStorage,
+    private readonly fallbackLanguage: AppLanguage = 'en',
+  ) {}
 
   async load(): Promise<Preferences | null> {
-    return sanitisePreferences(await this.storage.getJson<unknown>(StorageKeys.preferences));
+    return sanitisePreferences(await this.storage.getJson<unknown>(StorageKeys.preferences), this.fallbackLanguage);
   }
 
   save(preferences: Preferences): Promise<void> {

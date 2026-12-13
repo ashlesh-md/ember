@@ -9,6 +9,8 @@ export interface CharacterDto {
   accent_color: string;
   greeting: string;
   tags: string[];
+  /** Display text per tag, sent for languages other than English. */
+  tag_labels?: Record<string, string>;
   /** ISO date, e.g. "2026-12-01". */
   added_at?: string;
 }
@@ -38,6 +40,13 @@ export function toCharacter(dto: CharacterDto): Character | null {
   const name = str(raw.name);
   if (!id || !name) return null;
   const accent = str(raw.accent_color);
+  const tags = Array.isArray(raw.tags)
+    ? [
+        ...new Set(
+          raw.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).map((t) => t.trim().toLowerCase()),
+        ),
+      ]
+    : [];
   return {
     id,
     name,
@@ -45,11 +54,22 @@ export function toCharacter(dto: CharacterDto): Character | null {
     avatarEmoji: str(raw.avatar_emoji) ?? '💬',
     accentColor: accent && HEX.test(accent) ? accent : FALLBACK_ACCENT,
     greeting: str(raw.greeting) ?? 'Hi!',
-    tags: Array.isArray(raw.tags)
-      ? [...new Set(raw.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).map((t) => t.trim().toLowerCase()))]
-      : [],
+    tags,
+    tagLabels: toTagLabels(raw.tag_labels, tags),
     addedAt: toAddedAt(raw.added_at),
   };
+}
+
+/** Labels for the character's own tags only; anything that isn't non-empty text is ignored. */
+function toTagLabels(value: unknown, tags: readonly string[]): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  const labels: Record<string, string> = {};
+  for (const tag of tags) {
+    const label = str(raw[tag]);
+    if (label) labels[tag] = label.trim();
+  }
+  return labels;
 }
 
 /** Map a list, dropping invalid entries and duplicate ids. */

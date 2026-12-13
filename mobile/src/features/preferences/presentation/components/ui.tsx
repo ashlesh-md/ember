@@ -1,6 +1,8 @@
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { AppLanguage, LANGUAGES } from '@/shared/domain/language';
+import { useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
@@ -63,6 +65,32 @@ export function InfoCard({ title, children }: { title: string; children: ReactNo
   );
 }
 
+/** English / हिन्दी. Each option is written in its own language so anyone can find theirs. */
+export function LanguagePicker({ value, onChange }: { value: AppLanguage; onChange: (language: AppLanguage) => void }) {
+  const t = useT();
+  return (
+    <View style={styles.languages} accessibilityRole="radiogroup" accessibilityLabel={t('language.title')}>
+      {LANGUAGES.map((language) => {
+        const selected = language === value;
+        return (
+          <Pressable
+            key={language}
+            onPress={() => {
+              haptics.select();
+              onChange(language);
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            style={[styles.language, selected && styles.languageSelected]}
+          >
+            <Text style={[styles.languageText, selected && styles.languageTextSelected]}>{t(`language.${language}`)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export const shared = StyleSheet.create({
   title: { ...font.title, color: colors.text },
   body: { ...font.body, color: colors.textMuted },
@@ -99,5 +127,18 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   cardTitle: { ...font.heading, color: colors.text },
+  languages: { flexDirection: 'row', gap: spacing.sm },
+  language: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: withAlpha(colors.surface, 0.9),
+  },
+  languageSelected: { borderColor: colors.primary, backgroundColor: withAlpha(colors.primary, 0.18) },
+  languageText: { ...font.heading, color: colors.textMuted },
+  languageTextSelected: { color: colors.text },
   cardBody: { ...font.body, color: colors.textMuted },
 });

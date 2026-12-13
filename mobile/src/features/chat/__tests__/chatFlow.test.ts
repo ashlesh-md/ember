@@ -13,7 +13,13 @@ import { FakeChatGateway, InMemoryConversationRepository, extraDeps } from './su
 function setup(saved: ConversationMap = {}) {
   const gateway = new FakeChatGateway();
   const repository = new InMemoryConversationRepository(saved);
-  const chat = createChatModule({ ...extraDeps(), gateway, conversations: repository, ids: sequentialIds(), clock: fixedClock() });
+  const chat = createChatModule({
+    ...extraDeps(),
+    gateway,
+    conversations: repository,
+    ids: sequentialIds(),
+    clock: fixedClock(),
+  });
   const { useCases, store: chatStore } = chat;
   const convo = () => chatStore.getState().conversations.nova;
   const last = () => convo()!.messages[convo()!.messages.length - 1]!;
@@ -94,7 +100,16 @@ describe('chat use cases', () => {
       sage: {
         characterId: 'sage',
         updatedAt: 0,
-        messages: [{ id: 'x', role: 'assistant' as const, text: 'half a rep', createdAt: 0, status: 'streaming' as const, requestId: 'old' }],
+        messages: [
+          {
+            id: 'x',
+            role: 'assistant' as const,
+            text: 'half a rep',
+            createdAt: 0,
+            status: 'streaming' as const,
+            requestId: 'old',
+          },
+        ],
       },
     };
     const { useCases, chatStore } = setup(saved);
@@ -104,5 +119,22 @@ describe('chat use cases', () => {
     expect(state.hydrated).toBe(true);
     expect(state.conversations.sage?.messages[0]).toMatchObject({ status: 'error', error: { retryable: true } });
     expect(state.conversations.nova).toBeDefined(); // created before hydration is kept
+  });
+});
+
+describe('greeting language (FR-12.1)', () => {
+  it('re-greets an untouched chat in the new language, but leaves a started one alone', () => {
+    const { useCases, convo } = setup();
+    const first = convo()!;
+    useCases.startConversation.execute({ id: 'nova', greeting: 'Hello traveller' });
+    expect(convo()).toBe(first); // same greeting: nothing written
+
+    useCases.startConversation.execute({ id: 'nova', greeting: 'नमस्ते मुसाफ़िर' });
+    expect(convo()!.messages).toEqual([{ ...first.messages[0], text: 'नमस्ते मुसाफ़िर' }]);
+
+    useCases.sendMessage.execute('nova', 'Hi');
+    const started = convo();
+    useCases.startConversation.execute({ id: 'nova', greeting: 'Hello traveller' });
+    expect(convo()).toBe(started);
   });
 });

@@ -1,3 +1,5 @@
+import { AppLanguage } from '@/shared/domain/language';
+
 /**
  * How a character sounds when replies are read aloud. Device voices differ, so
  * this is a preference list plus pitch and rate, not a fixed voice id.
@@ -24,6 +26,11 @@ const PERSONAS: Record<string, VoicePersona> = {
   luna: { language: 'en', preferredVoices: ['Karen', 'Moira', 'Serena', 'Google UK English Female'], pitch: 1.1, rate: 0.85 },
 };
 
-export function voicePersonaFor(characterId: string): VoicePersona {
-  return PERSONAS[characterId] ?? DEFAULT;
+// Hindi voices on iOS, Android and the web. Characters keep their own pitch and pace.
+const HINDI_VOICES = ['Lekha', 'Kiyara', 'Google हिन्दी', 'hi-in'];
+
+/** The character's voice, speaking the language the user chats in. */
+export function voicePersonaFor(characterId: string, language: AppLanguage = 'en'): VoicePersona {
+  const persona = PERSONAS[characterId] ?? DEFAULT;
+  return language === 'hi' ? { ...persona, language: 'hi', preferredVoices: HINDI_VOICES } : persona;
 }

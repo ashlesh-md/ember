@@ -1,19 +1,14 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
 import { ReportReason } from '../../domain/ports';
 import { Sheet } from './Sheet';
 
-const REASONS: { value: ReportReason; label: string }[] = [
-  { value: 'harmful', label: 'Harmful or unsafe' },
-  { value: 'sexual', label: 'Sexual content' },
-  { value: 'hateful', label: 'Hateful' },
-  { value: 'wrong', label: 'Wrong or misleading' },
-  { value: 'other', label: 'Something else' },
-];
+const REASONS: readonly ReportReason[] = ['harmful', 'sexual', 'hateful', 'wrong', 'other'];
 
 /** PRD FR-1.4: why is this reply being reported? */
 export function ReportSheet({
@@ -25,6 +20,7 @@ export function ReportSheet({
   onClose: () => void;
   onSubmit: (reason: ReportReason, note: string) => void;
 }) {
+  const t = useT();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
 
@@ -38,22 +34,22 @@ export function ReportSheet({
   };
 
   return (
-    <Sheet visible={visible} onClose={close} title="Report this reply">
+    <Sheet visible={visible} onClose={close} title={t('report.title')}>
       <View style={styles.reasons} accessibilityRole="radiogroup">
         {REASONS.map((r) => {
-          const selected = r.value === reason;
+          const selected = r === reason;
           return (
             <Pressable
-              key={r.value}
+              key={r}
               onPress={() => {
                 haptics.select();
-                setReason(r.value);
+                setReason(r);
               }}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               style={[styles.chip, selected && styles.chipSelected]}
             >
-              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{r.label}</Text>
+              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{t(`report.reasons.${r}`)}</Text>
             </Pressable>
           );
         })}
@@ -61,12 +57,12 @@ export function ReportSheet({
       <TextInput
         value={note}
         onChangeText={setNote}
-        placeholder="Anything else we should know? (optional)"
+        placeholder={t('report.notePlaceholder')}
         placeholderTextColor={colors.textFaint}
         maxLength={500}
         multiline
         style={styles.note}
-        accessibilityLabel="Optional note"
+        accessibilityLabel={t('report.noteLabel')}
       />
       <Pressable
         onPress={() => {
@@ -79,7 +75,7 @@ export function ReportSheet({
         accessibilityState={{ disabled: !reason }}
         style={[styles.submit, !reason && styles.disabled]}
       >
-        <Text style={styles.submitText}>Report</Text>
+        <Text style={styles.submitText}>{t('report.submit')}</Text>
       </Pressable>
     </Sheet>
   );
@@ -87,7 +83,13 @@ export function ReportSheet({
 
 const styles = StyleSheet.create({
   reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
   chipSelected: { borderColor: colors.primary, backgroundColor: withAlpha(colors.primary, 0.15) },
   chipText: { ...font.caption, color: colors.textMuted, fontWeight: '600' },
   chipTextSelected: { color: colors.text },
@@ -102,7 +104,13 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     textAlignVertical: 'top',
   },
-  submit: { backgroundColor: colors.danger, borderRadius: radius.pill, paddingVertical: spacing.md, alignItems: 'center', marginTop: spacing.md },
+  submit: {
+    backgroundColor: colors.danger,
+    borderRadius: radius.pill,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginTop: spacing.md,
+  },
   submitText: { ...font.heading, color: '#FFFFFF' },
   disabled: { opacity: 0.35 },
 });

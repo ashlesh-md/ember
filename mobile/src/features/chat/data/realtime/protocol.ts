@@ -15,6 +15,7 @@ export type ClientFrame =
       character_id: string;
       messages: WireTurn[];
       romance?: boolean;
+      lang?: string;
       country?: string;
       device_id?: string;
     }
@@ -58,8 +59,7 @@ const isHelpline = (v: unknown): boolean => {
 /** Field-level checks per frame type: the socket is untrusted input, so a missing or mistyped field drops the frame. */
 const VALIDATORS: Record<ServerFrame['type'], (f: Json) => boolean> = {
   'chat.started': (f) => isString(f.request_id),
-  'chat.delta': (f) =>
-    isString(f.request_id) && isSeq(f.seq) && typeof f.text === 'string' && f.text.length <= MAX_DELTA_CHARS,
+  'chat.delta': (f) => isString(f.request_id) && isSeq(f.seq) && typeof f.text === 'string' && f.text.length <= MAX_DELTA_CHARS,
   'chat.completed': (f) => isString(f.request_id) && (f.stop_reason === null || typeof f.stop_reason === 'string'),
   'chat.error': (f) =>
     (f.request_id === undefined || isString(f.request_id)) &&
@@ -88,6 +88,7 @@ export function parseServerFrame(data: unknown): ServerFrame | null {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
   const frame = parsed as Json;
   const type = frame.type;
-  const validate = typeof type === 'string' && Object.hasOwn(VALIDATORS, type) ? VALIDATORS[type as ServerFrame['type']] : undefined;
+  const validate =
+    typeof type === 'string' && Object.hasOwn(VALIDATORS, type) ? VALIDATORS[type as ServerFrame['type']] : undefined;
   return validate?.(frame) ? (frame as unknown as ServerFrame) : null;
 }

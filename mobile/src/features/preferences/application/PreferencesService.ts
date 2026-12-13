@@ -1,4 +1,5 @@
 import { Analytics } from '@/shared/domain/analytics';
+import { AppLanguage } from '@/shared/domain/language';
 import { Clock, IdGenerator } from '@/shared/domain/ports';
 
 import {
@@ -22,16 +23,28 @@ export class PreferencesService {
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly analytics: Analytics,
+    /** The device's language, used until the user picks one. */
+    private readonly deviceLanguage: AppLanguage = 'en',
   ) {}
 
-  /** Load saved preferences; a missing or unreadable store starts fresh instead of blocking the app. */
-  async restore(): Promise<void> {
+  private restoring?: Promise<void>;
+
+  /**
+   * Load saved preferences; a missing or unreadable store starts fresh instead of blocking the app.
+   * Runs once: React re-runs effects (dev double-invoke, Fast Refresh), and a late second load
+   * would overwrite whatever the user chose in between.
+   */
+  restore(): Promise<void> {
+    return (this.restoring ??= this.load());
+  }
+
+  private async load(): Promise<void> {
     try {
       const saved = await this.repository.load();
-      this.state.set(saved ?? defaultPreferences(this.ids.next('d_')));
+      this.state.set(saved ?? defaultPreferences(this.ids.next('d_'), this.deviceLanguage));
       if (!saved) void this.persist();
     } catch {
-      this.state.set(defaultPreferences(this.ids.next('d_')));
+      this.state.set(defaultPreferences(this.ids.next('d_'), this.deviceLanguage));
     } finally {
       this.state.setHydrated();
     }
@@ -59,6 +72,12 @@ export class PreferencesService {
 
   update(key: EditablePreference, value: boolean): void {
     this.state.set({ ...this.state.get(), [key]: value });
+    void this.persist();
+  }
+
+  setLanguage(language: AppLanguage): void {
+    if (this.state.get().language === language) return;
+    this.state.set({ ...this.state.get(), language });
     void this.persist();
   }
 

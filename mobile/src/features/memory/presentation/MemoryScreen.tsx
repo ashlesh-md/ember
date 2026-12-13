@@ -1,10 +1,10 @@
 import { Stack } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,36 +16,30 @@ import {
 
 import { useCharacter } from '@/features/characters';
 import { AppError } from '@/shared/domain/errors';
+import { errorText, useT } from '@/shared/i18n';
 import { haptics } from '@/shared/ui/haptics';
+import { useBackHandler } from '@/shared/ui/useBackHandler';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
-import { checkMemoryText, MAX_MEMORY_CHARS, Memory } from '../domain/Memory';
+import { checkMemoryText, MAX_MEMORY_CHARS } from '../domain/Memory';
 import { useCharacterMemory, useMemoryAction } from './queries';
-
-const CATEGORY_LABELS: Record<Memory['category'], string> = {
-  identity: 'About you',
-  preference: 'Likes',
-  event: 'Plans',
-  relationship: 'People',
-  other: 'Note',
-  health: 'Health',
-  sexuality: 'Personal',
-  religion: 'Beliefs',
-  finances: 'Money',
-  location: 'Place',
-};
 
 /** "What <Character> remembers": see, edit, delete, add, or turn memory off (PRD FR-6.3, UX spec). */
 export function MemoryScreen({ characterId }: { characterId: string }) {
+  const t = useT();
+  const headerHeight = useHeaderHeight();
   const { data: character } = useCharacter(characterId);
   const { data, isPending, isError, refetch, isRefetching } = useCharacterMemory(characterId);
   const action = useMemoryAction(characterId);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
 
-  const name = character?.name ?? 'Your character';
+  const name = character?.name ?? t('common.yourCharacter');
   const accent = character?.accentColor ?? colors.primary;
-  const failed = action.error instanceof AppError ? action.error.message : action.error ? 'That didn’t save. Try again.' : null;
+  // Validation stops bad input before it is sent, so a failure here is the network or the server.
+  const failed = action.error ? (action.error instanceof AppError ? errorText(action.error) : t('memory.saveFailed')) : null;
+
+  useBackHandler(editing !== null, () => setEditing(null));
 
   const add = () => {
     if (checkMemoryText(draft)) return;
@@ -60,42 +54,37 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
   };
 
   const confirmForget = () =>
-    Alert.alert(`Forget everything?`, `${name} will forget all ${data?.memories.length ?? 0} things on this list. This can’t be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Forget everything', style: 'destructive', onPress: () => action.mutate({ kind: 'forgetAll' }) },
+    Alert.alert(t('memory.forgetTitle'), t('memory.forgetBody', { name, count: data?.memories.length ?? 0 }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('memory.forgetAll'), style: 'destructive', onPress: () => action.mutate({ kind: 'forgetAll' }) },
     ]);
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
-      <Stack.Screen options={{ title: 'Memory' }} />
+    <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <Stack.Screen options={{ title: t('nav.memory') }} />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title} accessibilityRole="header">
-            What {name} remembers
+            {t('chat.whatRemembers', { name })}
           </Text>
-          <Text style={styles.body}>
-            {name} uses these to pick up where you left off. Only {name} sees them. Health, money, beliefs and your address
-            are never saved from chat; you can add them here yourself.
-          </Text>
+          <Text style={styles.body}>{t('memory.intro', { name })}</Text>
         </View>
 
         {isPending ? (
           <ActivityIndicator color={accent} style={styles.loading} />
         ) : isError || !data ? (
           <View style={styles.card}>
-            <Text style={styles.body}>Couldn’t load memories. Check your connection.</Text>
+            <Text style={styles.body}>{t('memory.loadFailed')}</Text>
             <Pressable onPress={() => void refetch()} accessibilityRole="button" disabled={isRefetching}>
-              <Text style={[styles.link, { color: accent }]}>{isRefetching ? 'Trying…' : 'Retry'}</Text>
+              <Text style={[styles.link, { color: accent }]}>{isRefetching ? t('common.trying') : t('common.retry')}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.toggleRow}>
               <View style={styles.flex}>
-                <Text style={styles.toggleTitle}>Remember things about me</Text>
-                <Text style={styles.caption}>
-                  {data.enabled ? `${name} learns from your chats.` : `${name} won’t learn or use these until you turn this on.`}
-                </Text>
+                <Text style={styles.toggleTitle}>{t('memory.toggle')}</Text>
+                <Text style={styles.caption}>{data.enabled ? t('memory.on', { name }) : t('memory.off', { name })}</Text>
               </View>
               <Switch
                 value={data.enabled}
@@ -104,7 +93,7 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
                   action.mutate({ kind: 'enabled', value });
                 }}
                 trackColor={{ true: accent, false: colors.border }}
-                accessibilityLabel="Remember things about me"
+                accessibilityLabel={t('memory.toggle')}
               />
             </View>
 
@@ -112,22 +101,22 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
-                placeholder={`Add something for ${name} to remember`}
+                placeholder={t('memory.addPlaceholder', { name })}
                 placeholderTextColor={colors.textFaint}
                 style={styles.input}
                 maxLength={MAX_MEMORY_CHARS}
                 returnKeyType="done"
                 onSubmitEditing={add}
-                accessibilityLabel={`Add something for ${name} to remember`}
+                accessibilityLabel={t('memory.addPlaceholder', { name })}
               />
               <Pressable
                 onPress={add}
                 disabled={!!checkMemoryText(draft) || action.isPending}
                 accessibilityRole="button"
-                accessibilityLabel="Add memory"
+                accessibilityLabel={t('memory.addLabel')}
                 style={[styles.addButton, { backgroundColor: accent }, !!checkMemoryText(draft) && styles.disabled]}
               >
-                <Text style={styles.addText}>Add</Text>
+                <Text style={styles.addText}>{t('memory.add')}</Text>
               </Pressable>
             </View>
 
@@ -139,10 +128,7 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
 
             {data.memories.length === 0 ? (
               <View style={styles.card}>
-                <Text style={styles.body}>
-                  Nothing yet. As you chat, {name} will remember things like your name and your plans. You can edit or delete
-                  them here at any time.
-                </Text>
+                <Text style={styles.body}>{t('memory.nothingYet', { name })}</Text>
               </View>
             ) : (
               <View style={[styles.list, !data.enabled && styles.dimmed]}>
@@ -156,14 +142,19 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
                         multiline
                         autoFocus
                         maxLength={MAX_MEMORY_CHARS}
-                        accessibilityLabel="Edit memory"
+                        accessibilityLabel={t('memory.editLabel')}
                       />
                       <View style={styles.actions}>
                         <Pressable onPress={() => setEditing(null)} accessibilityRole="button" hitSlop={8}>
-                          <Text style={styles.secondary}>Cancel</Text>
+                          <Text style={styles.secondary}>{t('common.cancel')}</Text>
                         </Pressable>
-                        <Pressable onPress={saveEdit} accessibilityRole="button" hitSlop={8} disabled={!!checkMemoryText(editing.text)}>
-                          <Text style={[styles.link, { color: accent }]}>Save</Text>
+                        <Pressable
+                          onPress={saveEdit}
+                          accessibilityRole="button"
+                          hitSlop={8}
+                          disabled={!!checkMemoryText(editing.text)}
+                        >
+                          <Text style={[styles.link, { color: accent }]}>{t('common.save')}</Text>
                         </Pressable>
                       </View>
                     </View>
@@ -172,12 +163,13 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
                       <Pressable
                         onPress={() => setEditing({ id: m.id, text: m.text })}
                         accessibilityRole="button"
-                        accessibilityHint="Edit this memory"
+                        accessibilityHint={t('memory.editHint')}
                         style={styles.flex}
                       >
                         <Text style={styles.memoryText}>{m.text}</Text>
                         <Text style={styles.caption}>
-                          {CATEGORY_LABELS[m.category]} · {m.source === 'user' ? 'You added' : 'From chat'}
+                          {t(`memory.categories.${m.category}`)} ·{' '}
+                          {m.source === 'user' ? t('memory.youAdded') : t('memory.fromChat')}
                         </Text>
                       </Pressable>
                       <Pressable
@@ -187,7 +179,7 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
                         }}
                         hitSlop={10}
                         accessibilityRole="button"
-                        accessibilityLabel={`Delete: ${m.text}`}
+                        accessibilityLabel={t('memory.deleteLabel', { text: m.text })}
                         style={styles.delete}
                       >
                         <Text style={styles.deleteText}>✕</Text>
@@ -200,7 +192,7 @@ export function MemoryScreen({ characterId }: { characterId: string }) {
 
             {data.memories.length > 0 ? (
               <Pressable onPress={confirmForget} accessibilityRole="button" style={styles.forget}>
-                <Text style={styles.forgetText}>Forget everything</Text>
+                <Text style={styles.forgetText}>{t('memory.forgetAll')}</Text>
               </Pressable>
             ) : null}
           </>

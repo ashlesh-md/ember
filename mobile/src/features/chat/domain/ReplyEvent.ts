@@ -25,6 +25,8 @@ export type ConnectionState = 'idle' | 'connecting' | 'open' | 'reconnecting' | 
 /** Per-request settings that come from the user's preferences. */
 export interface ReplyOptions {
   readonly romance: boolean;
+  /** Language the character replies in (PRD FR-12.1). */
+  readonly language?: string;
   readonly country?: string;
   readonly deviceId?: string;
 }

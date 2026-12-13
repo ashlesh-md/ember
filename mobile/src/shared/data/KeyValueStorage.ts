@@ -11,6 +11,7 @@ export const StorageKeys = {
   conversations: 'ember.conversations.v2',
   characters: 'ember.characters.v2',
   charactersEtag: 'ember.characters.etag.v1',
+  charactersLanguage: 'ember.characters.language.v1',
   preferences: 'ember.preferences.v1',
 } as const;
 

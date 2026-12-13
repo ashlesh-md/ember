@@ -78,3 +78,50 @@ def test_loads_from_a_path_and_can_be_swapped(tmp_path, client):
         assert get_character("nova") is None
     finally:
         use_catalog(original)
+
+
+# Translations (PRD FR-12.1) ------------------------------------------------------------------
+
+
+def test_hindi_catalog_translates_text_but_keeps_tag_ids(client):
+    en = {c["id"]: c for c in client.get("/v1/characters").json()["characters"]}
+    hi = {c["id"]: c for c in client.get("/v1/characters?lang=hi").json()["characters"]}
+    assert en.keys() == hi.keys()
+    for cid, c in hi.items():
+        assert c["tags"] == en[cid]["tags"]  # filters use ids in every language
+        assert c["tagline"] != en[cid]["tagline"] and c["greeting"] != en[cid]["greeting"]
+        assert set(c["tag_labels"]) == set(c["tags"]) and all(c["tag_labels"].values())
+        assert "translations" not in c and "persona" not in c
+    assert all("tag_labels" not in c for c in en.values())  # English labels are the ids
+    assert hi["sage"]["tag_labels"]["wellness"] == "सेहत"
+    assert client.get("/v1/characters/sage?lang=hi").json()["tagline"] == hi["sage"]["tagline"]
+
+
+def test_each_language_has_its_own_etag(client):
+    en = client.get("/v1/characters").headers["etag"]
+    hi = client.get("/v1/characters?lang=hi").headers["etag"]
+    assert en != hi
+    assert client.get("/v1/characters?lang=hi", headers={"If-None-Match": hi}).status_code == 304
+    # An English copy is not a Hindi copy.
+    assert client.get("/v1/characters?lang=hi", headers={"If-None-Match": en}).status_code == 200
+
+
+def test_unknown_languages_get_english(client):
+    fr = client.get("/v1/characters?lang=fr")
+    assert fr.headers["etag"] == client.get("/v1/characters").headers["etag"]
+    assert fr.json() == client.get("/v1/characters").json()
+
+
+def test_untranslated_characters_fall_back_to_english():
+    c = Character(**entry())
+    assert c.text("hi").tagline == "t" and c.text(None).greeting == "Hi"
+    assert c.public("hi")["tagline"] == "t"
+
+
+def test_bad_translations_stop_the_catalog():
+    with pytest.raises(ValidationError):
+        Character(**entry(translations={"fr": {"tagline": "x", "greeting": "Salut"}}))
+    with pytest.raises(ValueError, match="without a hi label"):
+        Catalog([Character(**entry())], {"hi": {"calm": "शांत"}})  # "nature" has no label
+    with pytest.raises(ValueError, match="unsupported"):
+        Catalog([Character(**entry())], {"fr": {"calm": "calme", "nature": "nature"}})

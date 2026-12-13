@@ -1,5 +1,6 @@
 import { StorageKeys } from '@/shared/data/KeyValueStorage';
 import { AnalyticsEvent } from '@/shared/domain/analytics';
+import { i18n, setLanguage, t } from '@/shared/i18n';
 import { InMemoryKeyValueStorage, sequentialIds } from '@/shared/testing/fakes';
 
 import { deviceCountry, sanitisePreferences } from '../data/PreferencesRepositoryImpl';
@@ -113,6 +114,75 @@ describe('onboarding', () => {
   });
 });
 
+describe('language', () => {
+  function withLanguage(language: 'en' | 'hi', storage = new InMemoryKeyValueStorage()) {
+    const module = createPreferencesModule({
+      ...createPreferencesAdapters({ storage }),
+      ids: sequentialIds(),
+      clock: { now: () => NOW },
+      analytics: { track: () => {} },
+      language,
+    });
+    return { module, storage };
+  }
+  afterEach(() => setLanguage('en'));
+
+  it('starts in the device language and switches the app when the user picks another', async () => {
+    const { module, storage } = withLanguage('hi');
+    await module.service.restore();
+    expect(module.current().language).toBe('hi');
+    expect(i18n.language).toBe('hi');
+    expect(t('common.cancel')).toBe('रद्द करें');
+
+    module.service.setLanguage('en');
+    expect(i18n.language).toBe('en');
+    expect(t('common.cancel')).toBe('Cancel');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await storage.getJson(StorageKeys.preferences)).toMatchObject({ language: 'en' });
+  });
+
+  it('keeps a saved choice over the device language', async () => {
+    const storage = new InMemoryKeyValueStorage();
+    await storage.setJson(StorageKeys.preferences, { ...defaultPreferences('d_1'), language: 'hi' });
+    const { module } = withLanguage('en', storage);
+    await module.service.restore();
+    expect(module.current().language).toBe('hi');
+    expect(i18n.language).toBe('hi');
+  });
+
+  it('a second restore (dev double effect, Fast Refresh) never undoes a choice made in between', async () => {
+    const storage = new InMemoryKeyValueStorage();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const getJson = storage.getJson.bind(storage);
+    let reads = 0;
+    // The second read is slow: it resolves only after the user has picked a language.
+    jest.spyOn(storage, 'getJson').mockImplementation(async (key) => {
+      const value = await getJson(key);
+      if (++reads === 2) await gate;
+      return value;
+    });
+    const { module } = withLanguage('en', storage);
+    const first = module.service.restore();
+    const second = module.service.restore();
+    await first;
+    module.service.setLanguage('hi');
+    release();
+    await second;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(module.current().language).toBe('hi');
+    expect(await getJson(StorageKeys.preferences)).toMatchObject({ language: 'hi' });
+  });
+
+  it('choosing the current language again does nothing', async () => {
+    const { module, storage } = withLanguage('en');
+    await module.service.restore();
+    const spy = jest.spyOn(storage, 'setJson');
+    module.service.setLanguage('en');
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
 describe('stored preferences are untrusted', () => {
   it('rejects garbage and fixes bad fields', () => {
     expect(sanitisePreferences(null)).toBeNull();
@@ -125,9 +195,19 @@ describe('stored preferences are untrusted', () => {
       analyticsConsent: true,
       romance: true,
       breakReminders: true,
+      language: 'en',
       deviceId: 'abc',
     });
-    expect(sanitisePreferences({ deviceId: 'abc', adult: false, ageRejectedAt: 5 })).toMatchObject({ adult: false, ageRejectedAt: 5 });
+    expect(sanitisePreferences({ deviceId: 'abc', adult: false, ageRejectedAt: 5 })).toMatchObject({
+      adult: false,
+      ageRejectedAt: 5,
+    });
+  });
+
+  it('keeps a known language and otherwise follows the device', () => {
+    expect(sanitisePreferences({ deviceId: 'abc', language: 'hi' })?.language).toBe('hi');
+    expect(sanitisePreferences({ deviceId: 'abc', language: 'fr' }, 'hi')?.language).toBe('hi');
+    expect(sanitisePreferences({ deviceId: 'abc' })?.language).toBe('en'); // saved before languages existed
   });
 
   it('reads the country from the locale', () => {

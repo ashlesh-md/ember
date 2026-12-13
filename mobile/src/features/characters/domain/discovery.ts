@@ -1,4 +1,4 @@
-import { Character } from './Character';
+import { Character, tagLabel } from './Character';
 
 /** Discovery rules for the home screen (PRD FR-9.2). Pure functions: no framework. */
 
@@ -32,12 +32,14 @@ export function isFiltering(filter: DiscoveryFilter): boolean {
   return normalise(filter.text).length > 0 || filter.tag !== null;
 }
 
-/** Every word typed must appear in the name, tagline or tags; the tag must match exactly. */
+/** Every word typed must appear in the name, tagline or tags (id or label); the tag must match exactly. */
 export function matches(character: Character, filter: DiscoveryFilter): boolean {
   if (filter.tag !== null && !character.tags.includes(filter.tag)) return false;
   const words = normalise(filter.text).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const haystack = normalise([character.name, character.tagline, ...character.tags].join(' '));
+  const haystack = normalise(
+    [character.name, character.tagline, ...character.tags, ...Object.values(character.tagLabels)].join(' '),
+  );
   return words.every((w) => haystack.includes(w));
 }
 
@@ -47,7 +49,10 @@ export function search(characters: readonly Character[], filter: DiscoveryFilter
   const found = characters.filter((c) => matches(c, filter));
   if (!first) return found;
   const byName = (c: Character) => (normalise(c.name).startsWith(first) ? 0 : 1);
-  return found.map((c, i) => ({ c, i })).sort((a, b) => byName(a.c) - byName(b.c) || a.i - b.i).map(({ c }) => c);
+  return found
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => byName(a.c) - byName(b.c) || a.i - b.i)
+    .map(({ c }) => c);
 }
 
 /** Tags for the filter chips: most common first, then alphabetical. */
@@ -55,6 +60,13 @@ export function tagsByPopularity(characters: readonly Character[]): string[] {
   const counts = new Map<string, number>();
   for (const c of characters) for (const t of c.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+}
+
+/** Display text for each tag id, from whichever character carries a label for it. */
+export function tagLabelsOf(characters: readonly Character[]): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const c of characters) for (const t of c.tags) labels[t] ??= tagLabel(c, t);
+  return labels;
 }
 
 export function isNew(character: Character, now: number): boolean {
@@ -73,9 +85,7 @@ export function homeSections(characters: readonly Character[], recent: readonly 
     .filter((c): c is Character => c !== undefined)
     .slice(0, MAX_CONTINUE);
   const shown = new Set(continueChatting.map((c) => c.id));
-  const newest = characters
-    .filter((c) => !shown.has(c.id) && isNew(c, now))
-    .sort((a, b) => b.addedAt - a.addedAt);
+  const newest = characters.filter((c) => !shown.has(c.id) && isNew(c, now)).sort((a, b) => b.addedAt - a.addedAt);
   for (const c of newest) shown.add(c.id);
   return { continueChatting, newest, others: characters.filter((c) => !shown.has(c.id)) };
 }

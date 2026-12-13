@@ -2,14 +2,26 @@ import { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/shared/i18n';
 import { colors, depth, font, radius, spacing } from '@/shared/ui/theme';
 
 /** A bottom sheet on a dimmed backdrop. Tapping outside closes it. */
-export function Sheet({ visible, onClose, title, children }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode }) {
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: ReactNode;
+}) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]} accessibilityViewIsModal>
         <View style={styles.handle} />
         {title ? (
@@ -59,7 +71,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     boxShadow: depth.card,
   },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderBright, marginBottom: spacing.sm },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderBright,
+    marginBottom: spacing.sm,
+  },
   title: { ...font.heading, color: colors.text, paddingVertical: spacing.sm },
   action: { paddingVertical: spacing.md + 2, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   actionPressed: { backgroundColor: colors.surface },

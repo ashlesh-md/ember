@@ -22,7 +22,7 @@ export class RestoreConversations {
     }
     const restored: Record<string, Conversation> = {};
     for (const [id, convo] of Object.entries(saved)) {
-      restored[id] = failInFlight(convo, 'Reply was interrupted.');
+      restored[id] = failInFlight(convo, 'Reply was interrupted.', 'interrupted');
     }
     this.state.restore(restored);
   }

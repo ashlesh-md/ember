@@ -83,6 +83,7 @@ describe('conversation rules (domain)', () => {
 
   it('fails in-flight replies when the connection drops', () => {
     expect(reply(failInFlight(base(), 'Connection lost.'))).toMatchObject({ status: 'error', error: { retryable: true } });
+    expect(reply(failInFlight(base(), 'Connection lost.', 'connection_lost'))?.error?.code).toBe('connection_lost');
   });
 
   it('history excludes pending placeholders and respects the window', () => {

@@ -10,9 +10,11 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useT } from '@/shared/i18n';
 
 /** Three dots riding a wave, on the UI thread so they stay smooth while JS parses frames. */
 export function TypingDots({ color }: { color: string }) {
+  const tr = useT();
   const reduceMotion = useReducedMotion();
   const t = useSharedValue(0);
 
@@ -23,7 +25,7 @@ export function TypingDots({ color }: { color: string }) {
   }, [reduceMotion, t]);
 
   return (
-    <View style={styles.row} accessibilityLabel="Typing">
+    <View style={styles.row} accessibilityLabel={tr('chat.typing')}>
       {[0, 1, 2].map((i) => (
         <Dot key={i} t={t} phase={i / 3} color={color} />
       ))}

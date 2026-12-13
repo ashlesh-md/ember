@@ -58,22 +58,25 @@ async def health() -> dict:
 
 
 @app.get("/v1/characters")
-async def characters(request: Request, response: Response):
+async def characters(request: Request, response: Response, lang: Optional[str] = None):
     # Revalidate every time, but skip the body when the app already has this version (TR-32).
+    # Each language is its own version: `lang` picks the text (FR-12.1), unknown ones get English.
     current = catalog()
-    headers = {"ETag": current.etag, "Cache-Control": "no-cache"}
-    if current.etag in request.headers.get("if-none-match", ""):
+    etag = current.etag_for(lang)
+    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    if etag in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     response.headers.update(headers)
-    return {"characters": [c.public() for c in current.characters]}
+    return {"characters": current.public(lang)}
 
 
 @app.get("/v1/characters/{character_id}")
-async def character(character_id: str) -> dict:
+async def character(character_id: str, lang: Optional[str] = None) -> dict:
     c = get_character(character_id)
     if c is None:
         raise HTTPException(status_code=404, detail="Character not found")
-    return c.public()
+    lang = catalog().language(lang)
+    return c.public(lang, catalog().tag_labels.get(lang))
 
 
 @app.post("/v1/ratings", status_code=201)

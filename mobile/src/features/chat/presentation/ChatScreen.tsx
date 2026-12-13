@@ -1,6 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
@@ -15,13 +16,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Character, useCharacter, voicePersonaFor } from '@/features/characters';
+import { Character, tagLabel, useCharacter, voicePersonaFor } from '@/features/characters';
 import { usePreferences, useUpdatePreference } from '@/features/preferences';
 import { ConversationLoop } from '../application/ConversationLoop';
 import { ChatMessage, isInFlight, Rating } from '../domain/Conversation';
 import { breakReminderDue, canEdit, canRegenerate } from '../domain/conversationRules';
 import { RatingReason, ReportReason } from '../domain/ports';
-import { recognitionLocale } from '../domain/speech';
 import { useChatModule } from './ChatModuleContext';
 import { ConversationMode } from './components/ConversationMode';
 import { explainDenied } from './hooks/useDictation';
@@ -39,7 +39,10 @@ import { haptics } from '@/shared/ui/haptics';
 import { useChatActions, useConversation, useIsReplying } from './hooks/chat';
 import { useReplyHaptics } from './hooks/useReplyHaptics';
 import { useVoice } from './hooks/useVoice';
+import { speechLocale } from '@/shared/domain/language';
+import { useT } from '@/shared/i18n';
 import { Entrance } from '@/shared/ui/motion/Entrance';
+import { useBackHandler } from '@/shared/ui/useBackHandler';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
 /** The time, refreshed once a minute: enough for the break reminder, cheap to render. */
@@ -56,6 +59,7 @@ function useMinuteClock(): number {
 const REPORT_UNDO_MS = 5000;
 
 export function ChatScreen({ characterId }: { characterId: string }) {
+  const t = useT();
   // Server state (TanStack Query): works for deep links too, since the query loads on demand.
   const { data: character, isPending } = useCharacter(characterId);
   // Client state (Zustand): this conversation only.
@@ -67,13 +71,14 @@ export function ChatScreen({ characterId }: { characterId: string }) {
 
   // Only messages created after the screen opened animate in (and get narrated); history appears instantly.
   const [openedAt] = useState(Date.now);
-  const persona = voicePersonaFor(characterId);
+  const prefs = usePreferences();
+  const persona = voicePersonaFor(characterId, prefs.language);
   const { voiceEnabled, toggleVoice, speakingId, speakMessage, stopSpeaking, isSpeaking } = useVoice(messages, persona, openedAt);
   const speaking = speakingId !== undefined;
 
   // ----- voice input (PRD F5) -----
   const { speech } = useChatModule();
-  const speechLang = recognitionLocale(persona.language);
+  const speechLang = speechLocale(prefs.language);
   // The loop outlives renders; it reaches the latest actions through this ref.
   const live = useRef({
     send: (_: string) => {},
@@ -144,6 +149,10 @@ export function ChatScreen({ characterId }: { characterId: string }) {
     return () => timers.forEach(clearTimeout); // leaving the screen: unsent reports stay hidden, not sent
   }, []);
 
+  // Android back cancels an edit in progress before it leaves the chat.
+  useBackHandler(editing !== null, () => setEditing(null));
+  // The keyboard view measures itself against its parent, which sits below the header.
+  const headerHeight = useHeaderHeight();
   const closeActions = () => setActionsFor(null);
   const copy = (m: ChatMessage) => {
     closeActions();
@@ -224,7 +233,6 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   };
 
   // ----- break reminder (PRD FR-1.6) -----
-  const prefs = usePreferences();
   const updatePreference = useUpdatePreference();
   const [dismissedRun, setDismissedRun] = useState<number | null>(null);
   const now = useMinuteClock();
@@ -276,16 +284,16 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   const confirmClear = () => {
     haptics.warning();
     if (Platform.OS === 'web') return actions.clear();
-    Alert.alert('Start over?', 'This clears the conversation on this device.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear', style: 'destructive', onPress: actions.clear },
+    Alert.alert(t('chat.startOverTitle'), t('chat.startOverBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('chat.clearConfirm'), style: 'destructive', onPress: actions.clear },
     ]);
   };
 
   if (!character) {
     return (
       <View style={styles.center}>
-        {isPending ? <ActivityIndicator color={colors.text} /> : <Text style={styles.muted}>Character not found.</Text>}
+        {isPending ? <ActivityIndicator color={colors.text} /> : <Text style={styles.muted}>{t('chat.notFound')}</Text>}
       </View>
     );
   }
@@ -303,7 +311,13 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                 <View>
                   <Text style={styles.name}>{character.name}</Text>
                   <Text style={[styles.status, (busy || speaking) && { color: accent }]}>
-                    {speaking ? 'speaking…' : busy ? 'typing…' : voiceEnabled ? 'AI character · voice on' : 'AI character'}
+                    {speaking
+                      ? t('chat.statusSpeaking')
+                      : busy
+                        ? t('chat.statusTyping')
+                        : voiceEnabled
+                          ? t('chat.statusAiVoice')
+                          : t('chat.statusAi')}
                   </Text>
                 </View>
               </View>
@@ -315,7 +329,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                   hitSlop={8}
                   accessibilityRole="switch"
                   accessibilityState={{ checked: voiceEnabled }}
-                  accessibilityLabel="Voice mode: read replies aloud as they arrive"
+                  accessibilityLabel={t('chat.voiceMode')}
                   style={[
                     styles.chip,
                     voiceEnabled && {
@@ -336,7 +350,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                   }
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`What ${character.name} remembers`}
+                  accessibilityLabel={t('chat.whatRemembers', { name: character.name })}
                   style={styles.chip}
                 >
                   <Text style={styles.chipText}>✦</Text>
@@ -345,7 +359,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                   onPress={confirmClear}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="Clear conversation"
+                  accessibilityLabel={t('chat.clear')}
                   style={styles.chip}
                 >
                   <Text style={styles.chipText}>↺</Text>
@@ -355,11 +369,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
           }}
         />
         <ConnectionBanner />
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
-        >
+        <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={headerHeight}>
           <FlashList
             data={messages ?? []}
             renderItem={renderItem}
@@ -401,15 +411,15 @@ export function ChatScreen({ characterId }: { characterId: string }) {
       <Sheet visible={actionsFor !== null} onClose={closeActions}>
         {actionsFor ? (
           <>
-            <SheetAction label="Copy" onPress={() => copy(actionsFor)} />
+            <SheetAction label={t('chat.copy')} onPress={() => copy(actionsFor)} />
             {actionsFor.role === 'user' && canEdit(conversation, actionsFor.id) ? (
-              <SheetAction label="Edit" onPress={() => startEdit(actionsFor)} />
+              <SheetAction label={t('chat.edit')} onPress={() => startEdit(actionsFor)} />
             ) : null}
             {actionsFor.role === 'assistant' && canRegenerate(conversation, actionsFor.id) ? (
-              <SheetAction label="Regenerate" hint="Get a different reply" onPress={() => regenerate(actionsFor)} />
+              <SheetAction label={t('chat.regenerate')} hint={t('chat.regenerateHint')} onPress={() => regenerate(actionsFor)} />
             ) : null}
             {actionsFor.role === 'assistant' && actionsFor.text ? (
-              <SheetAction label="Report" destructive onPress={() => startReport(actionsFor)} />
+              <SheetAction label={t('chat.report')} destructive onPress={() => startReport(actionsFor)} />
             ) : null}
           </>
         ) : null}
@@ -437,9 +447,9 @@ function Hero({ character, busy, speaking }: { character: Character; busy: boole
       <Text style={styles.heroName}>{character.name}</Text>
       <Text style={styles.heroTagline}>{character.tagline}</Text>
       <View style={styles.tags}>
-        {character.tags.map((t) => (
+        {character.tags.map((tag) => (
           <Text
-            key={t}
+            key={tag}
             style={[
               styles.tag,
               {
@@ -449,7 +459,7 @@ function Hero({ character, busy, speaking }: { character: Character; busy: boole
               },
             ]}
           >
-            {t}
+            {tagLabel(character, tag)}
           </Text>
         ))}
       </View>

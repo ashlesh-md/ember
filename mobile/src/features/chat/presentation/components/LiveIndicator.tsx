@@ -11,12 +11,14 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useConnectionState } from '../hooks/chat';
+import { useT } from '@/shared/i18n';
 import { colors, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
 
 /** "● Live" pill with a sonar ping while the realtime connection is open. */
 export function LiveIndicator() {
   const state = useConnectionState();
   const live = state === 'open';
+  const t = useT();
   const color = live ? colors.success : colors.warning;
   const reduceMotion = useReducedMotion();
   const ping = useSharedValue(0);
@@ -36,13 +38,13 @@ export function LiveIndicator() {
   return (
     <View
       style={[styles.pill, { borderColor: withAlpha(color, 0.4), backgroundColor: withAlpha(color, 0.12) }]}
-      accessibilityLabel={live ? 'Connected' : 'Connecting'}
+      accessibilityLabel={live ? t('connection.liveA11y') : t('connection.liveA11yConnecting')}
     >
       <View style={styles.dotWrap}>
         <Animated.View style={[styles.dot, { backgroundColor: color }, pingStyle]} />
         <View style={[styles.dot, { backgroundColor: color }]} />
       </View>
-      <Text style={[styles.label, { color }]}>{live ? 'LIVE' : 'CONNECTING'}</Text>
+      <Text style={[styles.label, { color }]}>{live ? t('connection.live') : t('connection.liveBadgeConnecting')}</Text>
     </View>
   );
 }

@@ -3,8 +3,9 @@ import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { Character } from '../domain/Character';
+import { Character, tagLabel } from '../domain/Character';
 
+import { useT } from '@/shared/i18n';
 import { Entrance } from '@/shared/ui/motion/Entrance';
 import { Tilt3D, useTiltLayer } from '@/shared/ui/motion/Tilt3D';
 import { colors, depth, font, radius, spacing, withAlpha } from '@/shared/ui/theme';
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export const CharacterCard = memo(function CharacterCard({ character, index, preview, onPress }: Props) {
+  const t = useT();
   const accent = character.accentColor;
 
   return (
@@ -27,8 +29,8 @@ export const CharacterCard = memo(function CharacterCard({ character, index, pre
       <Tilt3D
         onPress={() => onPress(character.id)}
         borderRadius={radius.xl}
-        accessibilityLabel={`Chat with ${character.name}. ${character.tagline}`}
-        accessibilityHint={preview ? `Last message: ${preview}` : undefined}
+        accessibilityLabel={t('home.chatWith', { name: character.name, tagline: character.tagline })}
+        accessibilityHint={preview ? t('home.lastMessage', { text: preview }) : undefined}
         style={[styles.card, { boxShadow: `${depth.card}, ${depth.glow(accent, 40, 0.18)}` }]}
       >
         <LinearGradient
@@ -50,12 +52,15 @@ export const CharacterCard = memo(function CharacterCard({ character, index, pre
             {preview ?? character.tagline}
           </Text>
           <View style={styles.tags}>
-            {character.tags.map((t) => (
+            {character.tags.map((tag) => (
               <Text
-                key={t}
-                style={[styles.tag, { color: accent, borderColor: withAlpha(accent, 0.35), backgroundColor: withAlpha(accent, 0.1) }]}
+                key={tag}
+                style={[
+                  styles.tag,
+                  { color: accent, borderColor: withAlpha(accent, 0.35), backgroundColor: withAlpha(accent, 0.1) },
+                ]}
               >
-                {t}
+                {tagLabel(character, tag)}
               </Text>
             ))}
           </View>

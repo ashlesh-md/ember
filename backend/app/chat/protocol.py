@@ -2,7 +2,7 @@
 
 Client -> server
   chat.send    {request_id, character_id, messages: [{role, content}],
-                romance?: bool = true, country?: "IN", device_id?: str}
+                romance?: bool = true, lang?: "en" | "hi", country?: "IN", device_id?: str}
   chat.cancel  {request_id}
   ping         {}
 
@@ -29,6 +29,8 @@ from typing import List, Optional, Union
 from pydantic import BaseModel, Field, TypeAdapter
 from typing_extensions import Annotated, Literal
 
+from .language import Language
+
 
 # Hard limits on what a client may send. The server truncates to
 # MAX_MESSAGE_CHARS anyway; these stop oversized payloads before any work.
@@ -48,6 +50,8 @@ class ChatSend(BaseModel):
     messages: List[WireTurn] = Field(min_length=1, max_length=200)
     # The user's romance setting (PRD FR-1.14). Defaults to on for older clients.
     romance: bool = True
+    # The language the character replies in (PRD FR-12.1). None means English.
+    lang: Optional[Language] = None
     # ISO country code for local crisis helplines.
     country: Optional[str] = Field(default=None, pattern=r"^[A-Za-z]{2}$")
     # Stable per-install id for per-device rate limits (replaced by user id with accounts).
