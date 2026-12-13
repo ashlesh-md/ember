@@ -1,4 +1,4 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, FlashListRef } from '@shopify/flash-list';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
@@ -38,6 +38,7 @@ import { VoiceWave } from '@/shared/ui/components/VoiceWave';
 import { haptics } from '@/shared/ui/haptics';
 import { useChatActions, useConversation, useIsReplying } from './hooks/chat';
 import { useReplyHaptics } from './hooks/useReplyHaptics';
+import { useStickToBottom } from './hooks/useStickToBottom';
 import { useVoice } from './hooks/useVoice';
 import { speechLocale } from '@/shared/domain/language';
 import { useT } from '@/shared/i18n';
@@ -153,6 +154,8 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   useBackHandler(editing !== null, () => setEditing(null));
   // The keyboard view measures itself against its parent, which sits below the header.
   const headerHeight = useHeaderHeight();
+  // Keeps the newest message in view through the keyboard opening and replies streaming in.
+  const { listRef, listProps, scrollToLatest } = useStickToBottom<FlashListRef<ChatMessage>>();
   const closeActions = () => setActionsFor(null);
   const copy = (m: ChatMessage) => {
     closeActions();
@@ -224,6 +227,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
   };
 
   const onSend = (text: string) => {
+    scrollToLatest();
     if (editing) {
       actions.edit(editing.messageId, text);
       setEditing(null);
@@ -371,6 +375,8 @@ export function ChatScreen({ characterId }: { characterId: string }) {
         <ConnectionBanner />
         <KeyboardAvoidingView style={styles.flex} behavior="padding" keyboardVerticalOffset={headerHeight}>
           <FlashList
+            ref={listRef}
+            {...listProps}
             data={messages ?? []}
             renderItem={renderItem}
             keyExtractor={(m) => m.id}
@@ -384,11 +390,7 @@ export function ChatScreen({ characterId }: { characterId: string }) {
                 />
               ) : null
             }
-            maintainVisibleContentPosition={{
-              startRenderingFromBottom: true,
-              autoscrollToBottomThreshold: 0.2,
-              animateAutoScrollToBottom: true,
-            }}
+            maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
             contentContainerStyle={styles.listContent}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
